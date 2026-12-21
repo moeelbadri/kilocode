@@ -426,6 +426,72 @@ describe("session processor incomplete response retry", () => {
     ),
   )
 
+  it.effect("retries an empty other finish and removes the failed attempt", () =>
+    provideTmpdirProject(
+      (dir) =>
+        Effect.gen(function* () {
+          process.env.KILO_SESSION_RETRY_LIMIT = "2"
+          const ctx = yield* setup(dir)
+          const usage = new Usage({ inputTokens: 10, outputTokens: 1, totalTokens: 11 })
+          yield* ctx.test.reply(
+            LLMEvent.stepStart({ index: 0 }),
+            LLMEvent.stepFinish({ index: 0, reason: "other", usage }),
+            LLMEvent.finish({ reason: "other", usage }),
+          )
+          yield* ctx.test.reply(...success())
+          const delay = spyOn(SessionRetry, "delay").mockReturnValue(0)
+
+          try {
+            expect(yield* ctx.handle.process(ctx.input)).toBe("continue")
+          } finally {
+            delay.mockRestore()
+            delete process.env.KILO_SESSION_RETRY_LIMIT
+          }
+
+          expect(yield* ctx.test.calls).toBe(2)
+          const parts = yield* MessageV2.parts(ctx.msg.id)
+          expect(parts.filter((part) => part.type === "text").map((part) => part.text)).toEqual(["Recovered"])
+        }),
+      { git: true },
+    ),
+  )
+
+  it.effect("retries a retryable server reset after partial output and removes the failed attempt", () =>
+    provideTmpdirProject(
+      (dir) =>
+        Effect.gen(function* () {
+          process.env.KILO_SESSION_RETRY_LIMIT = "2"
+          const ctx = yield* setup(dir)
+          yield* ctx.test.push(
+            Stream.make(
+              LLMEvent.stepStart({ index: 0 }),
+              LLMEvent.textStart({ id: "partial" }),
+              LLMEvent.textDelta({ id: "partial", text: "Partial" }),
+            ).pipe(
+              Stream.concat(
+                Stream.fail({ code: "ECONNRESET", syscall: "read", message: "read ECONNRESET connection reset by peer" }),
+              ),
+            ),
+          )
+          yield* ctx.test.reply(...success())
+          const delay = spyOn(SessionRetry, "delay").mockReturnValue(0)
+
+          try {
+            expect(yield* ctx.handle.process(ctx.input)).toBe("continue")
+          } finally {
+            delay.mockRestore()
+            delete process.env.KILO_SESSION_RETRY_LIMIT
+          }
+
+          expect(yield* ctx.test.calls).toBe(2)
+          expect(ctx.handle.message.finish).toBe("stop")
+          const parts = yield* MessageV2.parts(ctx.msg.id)
+          expect(parts.filter((part) => part.type === "text").map((part) => part.text)).toEqual(["Recovered"])
+        }),
+      { git: true },
+    ),
+  )
+
   it.effect("does not retry partial visible output", () =>
     provideTmpdirProject(
       (dir) =>

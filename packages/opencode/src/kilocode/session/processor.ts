@@ -41,6 +41,7 @@ export namespace KiloSessionProcessor {
     usage: boolean
     finished: boolean
     finish?: string
+    outputTokens?: number
   }
   export const OUTPUT_LENGTH_WARNING = "The model hit its output limit, so this response may be incomplete."
   export const REASONING_LENGTH_WARNING =
@@ -434,10 +435,12 @@ export namespace KiloSessionProcessor {
     if (event.type === "step-finish") {
       attempt.finished = true
       attempt.finish = event.reason
+      attempt.outputTokens = event.usage?.outputTokens ?? attempt.outputTokens ?? 0
       attempt.usage ||= hasUsage(event.usage)
     }
     if (event.type === "finish" && !attempt.finished) {
       attempt.finish = event.reason
+      attempt.outputTokens = event.usage?.outputTokens ?? attempt.outputTokens ?? 0
       attempt.usage ||= hasUsage(event.usage)
     }
   }
@@ -448,9 +451,16 @@ export namespace KiloSessionProcessor {
     reasoning: boolean
     tool: boolean
     usage: boolean
+    outputTokens?: number
   }) {
-    if (input.finish !== undefined && input.finish !== "unknown") return false
-    if (input.text || input.tool) return false
+    const unknownFinish = input.finish === undefined || input.finish === "unknown" || input.finish === "other"
+    if (!unknownFinish) return false
+    if (input.tool) return false
+    if (input.finish === "other") {
+      if (!input.text) return true
+      return (input.outputTokens ?? 0) <= 64
+    }
+    if (input.text) return false
     // Reasoning without text or tools has no actionable output. Retry it through
     // the existing bounded recovery budget instead of silently settling unknown.
     // Keeping this decision here avoids the unbounded loop caused by continuing
@@ -469,16 +479,18 @@ export namespace KiloSessionProcessor {
     replayable: () => boolean
     discard: () => Effect.Effect<void>
     set: (info: { attempt: number; message: string; next: number }) => Effect.Effect<void>
+    limit?: number
   }) {
     return Effect.gen(function* () {
-      for (const index of Array.from({ length: INCOMPLETE_RESPONSE_RETRIES + 1 }, (_, index) => index)) {
+      const max = input.limit ?? INCOMPLETE_RESPONSE_RETRIES
+      for (let index = 0; ; index++) {
         const result = yield* input.run().pipe(Effect.exit)
         const error = Exit.isFailure(result) ? Cause.squash(result.cause) : undefined
         if (error && !(error instanceof IncompleteResponseError)) return yield* Effect.fail(error)
         if (!error && !input.replayable()) return
 
         yield* input.discard()
-        if (index === INCOMPLETE_RESPONSE_RETRIES) return yield* Effect.fail(error ?? new IncompleteResponseError())
+        if (index >= max) return yield* Effect.fail(error ?? new IncompleteResponseError())
         const wait = SessionRetry.delay(index + 1)
         yield* input.set({ attempt: index + 1, message: INCOMPLETE_RESPONSE_MESSAGE, next: Date.now() + wait })
         yield* Effect.sleep(`${wait} millis`)

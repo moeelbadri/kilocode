@@ -198,11 +198,19 @@ export function parseAPICallError(input: { providerID: ProviderV2.ID; error: API
   }
 
   const metadata = input.error.url ? { url: input.error.url } : undefined
+  const detail = body?.error && typeof body.error === "object" ? body.error : body
+  const providerRetryable =
+    detail?.code === "provider_request_failed" ||
+    detail?.type === "upstream_error" ||
+    /provider request failed|provider[_\s-]?request[_\s-]?failed|upstream[_\s-]?error/i.test(
+      `${detail?.message ?? ""} ${m} ${input.error.responseBody ?? ""}`,
+    )
+  const retryable = input.providerID.startsWith("openai") ? isOpenAiErrorRetryable(input.error) : input.error.isRetryable
   return {
     type: "api_error",
     message: m,
     statusCode: input.error.statusCode,
-    isRetryable: input.providerID.startsWith("openai") ? isOpenAiErrorRetryable(input.error) : input.error.isRetryable,
+    isRetryable: retryable || providerRetryable,
     responseHeaders: input.error.responseHeaders,
     responseBody: input.error.responseBody,
     metadata,

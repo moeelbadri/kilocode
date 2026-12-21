@@ -46,15 +46,27 @@ export function frame(body: unknown): Frame {
   const direct = bare.safeParse(body)
   if (direct.success) return { ...direct.data, type: "error", error: direct.data }
   if (!isRecord(body)) return {}
+  // Provider-native error objects such as
+  // { type: "new_api_error", code: "get_channel_failed", message: "..." }
+  // arrive without the { type: "error" } envelope. Normalize them so they
+  // render the provider message and reach SessionRetry instead of UnknownError.
+  if (
+    typeof body.message === "string" &&
+    (typeof body.code === "string" || typeof body.code === "number") &&
+    body.type !== "error"
+  ) {
+    return { ...body, type: "error", error: body }
+  }
   return { ...body, error: isRecord(body.error) ? body.error : undefined }
 }
 
-const RETRYABLE = /rate.?limit|too.?many.?requests|rate increased too quickly|exhausted|overload|server|unavailable|timeout/i
+const RETRYABLE =
+  /rate.?limit|too.?many.?requests|rate increased too quickly|exhausted|overload|server|unavailable|timeout|get[_-]?channel[_-]?failed|no.?available.?channel|provider[_-]?request[_-]?failed|upstream[_-]?error/i
 // Keep free-form message matching narrow: Session.retryable only applied
 // rate-limit phrases to prose; the wider pattern above is for structured
 // code/type fields only
 const RETRYABLE_TEXT =
-  /rate increased too quickly|rate.?limit|too.?many.?requests|try again (?:later|in\b)|(?:currently|temporarily) at capacity|temporarily unavailable/i
+  /rate increased too quickly|rate.?limit|too.?many.?requests|try again (?:later|in\b)|(?:currently|temporarily) at capacity|temporarily unavailable|no.?available.?channel|get[_-]?channel[_-]?failed|provider[_-]?request[_-]?failed|provider request failed|upstream[_-]?error/i
 
 // Must stay at least as permissive as the Session.retryable heuristics that
 // applied when these frames still surfaced as NamedError.Unknown, or

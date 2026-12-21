@@ -18,6 +18,7 @@ import { RuntimeFlags } from "@/effect/runtime-flags" // kilocode_change - confi
 import { PartID } from "./schema"
 import type { SessionID } from "./schema"
 import { SessionRetry } from "./retry"
+import { SessionNetwork } from "./network" // kilocode_change - retryable server resets after partial output
 import { SessionStatus } from "./status"
 import { SessionSummary } from "./summary"
 import type { Provider } from "@/provider/provider"
@@ -172,8 +173,12 @@ const layer = Layer.effect(
       const retryParse = (e: unknown) => {
         const error = parse(e)
         if (e instanceof KiloSessionProcessor.IncompleteResponseError) return KiloSessionProcessor.blockRetry(error)
-        if (attempt.text || attempt.reasoning || attempt.tool) return KiloSessionProcessor.blockRetry(error)
-        return error
+        if (!(attempt.text || attempt.reasoning || attempt.tool)) return error
+        // A retryable server reset after partial output can be replayed once the
+        // partial attempt is discarded before the next request. Other failures
+        // after output remain terminal to avoid duplicate text/tool side effects.
+        if (SessionNetwork.serverReset(error)) return error
+        return KiloSessionProcessor.blockRetry(error)
       }
       // kilocode_change end
 
@@ -619,6 +624,7 @@ const layer = Layer.effect(
                 reasoning: attempt.reasoning,
                 tool: attempt.tool,
                 usage: attempt.usage,
+                outputTokens: attempt.outputTokens,
               })
             )
               return yield* Effect.fail(
@@ -1008,8 +1014,16 @@ const layer = Layer.effect(
             })
           }
 
+          let attemptBaseline = new Set<string>()
           const request = () =>
             Effect.gen(function* () {
+              attempt = KiloSessionProcessor.attempt()
+              const baseline = new Set<string>()
+              for (const part of yield* MessageV2.parts(ctx.assistantMessage.id).pipe(
+                Effect.provideService(Database.Service, database),
+              ))
+                baseline.add(part.id)
+              attemptBaseline = baseline
               ctx.currentText = undefined
               ctx.reasoningMap = {}
               yield* status.set(ctx.sessionID, { type: "busy" })
@@ -1064,7 +1078,17 @@ const layer = Layer.effect(
                     used: retries.provider,
                   }),
                   set: (info) => {
-                    if (info.attempt > 0) retries.provider += 1
+                    if (info.attempt > 0) {
+                      retries.provider += 1
+                      if (attempt.text || attempt.reasoning || attempt.tool) {
+                        // Discard the failed attempt's partial parts before replaying a
+                        // retryable server reset so the transcript and tool state stay clean.
+                        return Effect.gen(function* () {
+                          yield* discard(attemptBaseline)
+                          yield* setRetry(info)
+                        })
+                      }
+                    }
                     return setRetry(info)
                   },
                 }),
@@ -1112,9 +1136,15 @@ const layer = Layer.effect(
                   reasoning: attempt.reasoning,
                   tool: attempt.tool,
                   usage: attempt.usage,
+                  outputTokens: attempt.outputTokens,
                 }),
               discard: () => discard(baseline),
               set: setRetry,
+              limit: KiloSessionProcessor.retryOpts({
+                sessionID: ctx.sessionID,
+                abort: ac.signal,
+                set: status.set,
+              }).limit,
             })
           }
 

@@ -38,6 +38,7 @@ const RETRYABLE_MESSAGE_PATTERNS = [
   /^timeout$|\b(?:request|response|connection|network|stream|read) (?:timeout|timed out|time out)\b/i,
   /try your request again|retry your request|resource exhausted|resource_exhausted/i,
   /\btry again (?:later|in\b)|\b(?:currently|temporarily) at capacity\b/i,
+  /no[_\s-]?available[_\s-]?channel|get[_\s-]?channel[_\s-]?failed|provider[_\s-]?request[_\s-]?failed|provider request failed|upstream[_\s-]?error/i,
 ]
 
 function cap(ms: number) {
@@ -70,7 +71,7 @@ export function delay(attempt: number, error?: SessionV1.APIError, random = Math
         }
       }
 
-      return cap(exponential(attempt, random))
+      return cap(Math.min(exponential(attempt, random), RETRY_MAX_DELAY_NO_HEADERS))
     }
   }
 

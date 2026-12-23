@@ -2,9 +2,10 @@ import { EventV2Bridge } from "@/event-v2-bridge"
 import { InstanceState } from "@/effect/instance-state"
 import { GlobalBus, type GlobalEvent } from "@/bus/global"
 import { EventV2 } from "@opencode-ai/core/event"
+import { disconnect } from "@/kilocode/server/sse" // kilocode_change
 import { Effect, Queue } from "effect"
 import * as Stream from "effect/Stream"
-import { HttpServerResponse } from "effect/unstable/http"
+import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http" // kilocode_change
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import * as Sse from "effect/unstable/encoding/Sse"
 import { EventApi } from "../groups/event"
@@ -22,26 +23,25 @@ function eventID() {
   return EventV2.ID.create()
 }
 
-function eventResponse(events: EventV2.Interface) {
+function eventResponse(events: EventV2.Interface, request: HttpServerRequest.HttpServerRequest) { // kilocode_change
   void events
   return Effect.gen(function* () {
     const instance = yield* InstanceState.context
     const workspaceID = yield* InstanceState.workspaceID
     // kilocode_change start - GlobalBus includes encoded EventV2 events, sync envelopes, and Kilo's legacy
-    // Bus events. EventV2.listen would silently drop the latter two groups. Register eagerly to avoid gaps.
-    const queue = yield* Queue.unbounded<GlobalEvent["payload"]>()
-    const listener = (event: GlobalEvent) => {
-      if (event.directory !== instance.directory) return
-      if (event.workspace !== undefined && event.workspace !== workspaceID) return
-      Queue.offerUnsafe(queue, event.payload)
-    }
-    yield* Effect.acquireRelease(
-      Effect.sync(() => GlobalBus.on("event", listener)),
-      () => Effect.sync(() => void GlobalBus.off("event", listener)),
-    )
-    const output = Stream.fromQueue(queue).pipe(
-      Stream.takeUntil((event) => event?.type === "server.instance.disposed"),
-    )
+    // Bus events. EventV2.listen would silently drop the latter two groups. The stream scope owns the
+    // listener so disconnects interrupt it and release the callback queue.
+    const output = Stream.callback<GlobalEvent["payload"]>((queue) => {
+      const listener = (event: GlobalEvent) => {
+        if (event.directory !== instance.directory) return
+        if (event.workspace !== undefined && event.workspace !== workspaceID) return
+        Queue.offerUnsafe(queue, event.payload)
+      }
+      return Effect.acquireRelease(
+        Effect.sync(() => GlobalBus.on("event", listener)),
+        () => Effect.sync(() => void GlobalBus.off("event", listener)),
+      )
+    }).pipe(Stream.takeUntil((event) => event?.type === "server.instance.disposed"))
     // kilocode_change end
     const heartbeat = Stream.tick("10 seconds").pipe(
       Stream.drop(1),
@@ -55,6 +55,9 @@ function eventResponse(events: EventV2.Interface) {
         Stream.map(eventData),
         Stream.pipeThroughChannel(Sse.encode()),
         Stream.encodeText,
+        // kilocode_change start - release the event subscription when the client disconnects
+        Stream.interruptWhen(disconnect(request)),
+        // kilocode_change end
         Stream.ensuring(Effect.logInfo("event disconnected")),
       ),
       {
@@ -75,7 +78,8 @@ export const eventHandlers = HttpApiBuilder.group(EventApi, "event", (handlers) 
     return handlers.handleRaw(
       "subscribe",
       Effect.fn("EventHttpApi.subscribe")(function* () {
-        return yield* eventResponse(events)
+        const request = yield* HttpServerRequest.HttpServerRequest // kilocode_change
+        return yield* eventResponse(events, request) // kilocode_change
       }),
     )
   }),

@@ -1,7 +1,8 @@
 import { EventV2 } from "@opencode-ai/core/event"
+import { disconnect } from "@opencode-ai/core/kilocode/sse" // kilocode_change - release disconnected event streams
 import { KiloEvent } from "@opencode-ai/protocol/groups/event" // kilocode_change - encode the full Kilo event bus
 import { Effect, Schema, Stream } from "effect"
-import { HttpServerResponse } from "effect/unstable/http"
+import { HttpServerRequest, HttpServerResponse } from "effect/unstable/http" // kilocode_change
 import { HttpApiBuilder } from "effect/unstable/httpapi"
 import * as Sse from "effect/unstable/encoding/Sse"
 import { Api } from "../api"
@@ -22,6 +23,7 @@ export const EventHandler = HttpApiBuilder.group(Api, "server.event", (handlers)
     const events = yield* EventV2.Service
     return handlers.handleRaw("event.subscribe", () =>
       Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest // kilocode_change
         const connected = {
           id: EventV2.ID.create(),
           type: "server.connected",
@@ -36,7 +38,13 @@ export const EventHandler = HttpApiBuilder.group(Api, "server.event", (handlers)
         ).pipe(Stream.map(eventData), Stream.pipeThroughChannel(Sse.encode()))
         const heartbeat = Stream.tick("15 seconds").pipe(Stream.map(() => ": heartbeat\n\n"))
         return HttpServerResponse.stream(
-          output.pipe(Stream.merge(heartbeat, { haltStrategy: "left" }), Stream.encodeText),
+          // kilocode_change start - release disconnected event streams
+          output.pipe(
+            Stream.merge(heartbeat, { haltStrategy: "left" }),
+            Stream.encodeText,
+            Stream.interruptWhen(disconnect(request)),
+          ),
+          // kilocode_change end
           {
             contentType: "text/event-stream",
             headers: {

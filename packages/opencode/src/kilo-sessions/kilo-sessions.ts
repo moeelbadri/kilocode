@@ -47,6 +47,7 @@ import {
 import type { SessionPrLink } from "@/kilo-sessions/pr-link"
 import { refreshPrLink, startPrLinkPoll } from "@/kilo-sessions/pr-link-poller"
 import { AttachedState } from "@/kilo-sessions/attached-state"
+import { RemoteAttached } from "@/kilo-sessions/remote-attached"
 import { RemoteSessionLog } from "@/kilo-sessions/remote-session-log"
 import { clear as clearRenameMarks } from "@/kilo-sessions/rename-adoptions"
 import { KiloSessionTitle } from "@/kilocode/session/title"
@@ -478,7 +479,14 @@ export namespace KiloSessions {
   }
 
   const remoteEnabled = process.env["KILO_REMOTE"] === "1"
-  let remote: { conn: RemoteWS.Connection; sender: RemoteSender.Sender; register: (id: string) => Promise<void> } | undefined
+  type RemoteHost = {
+    conn: RemoteWS.Connection
+    sender: RemoteSender.Sender
+    register: (id: string) => Promise<void>
+    owner: string
+    directory: string
+  }
+  let remote: RemoteHost | undefined
   let enabling: Promise<void> | undefined
   // The roster the running relay was enabled with: undefined is the account-wide relay.
   let remoteTenant: TenantRoster["tenant"] | undefined
@@ -503,6 +511,52 @@ export namespace KiloSessions {
       remote ? remote.conn.heartbeat(opts) : Promise.reject(new Error("attachRemoteSession: no remote connection")),
     log: attachedLog,
   })
+
+  async function saveAttached(owner: string, directory: string, id: string) {
+    const { AppRuntime } = await import("@/effect/app-runtime")
+    await AppRuntime.runPromise(
+      Storage.Service.use((storage) => RemoteAttached.write(storage, owner, directory, id)),
+    ).catch((error) => log.warn("persist remote session failed", { sessionId: id, error: String(error) }))
+  }
+
+  async function forgetAttached(id: string) {
+    const host = remote
+    if (!host) return
+    const { AppRuntime } = await import("@/effect/app-runtime")
+    await AppRuntime.runPromise(
+      Storage.Service.use((storage) => RemoteAttached.remove(storage, host.owner, host.directory, id)),
+    ).catch((error) => log.warn("forget remote session failed", { sessionId: id, error: String(error) }))
+  }
+
+  async function loadAttached(owner: string, directory: string) {
+    const { AppRuntime } = await import("@/effect/app-runtime")
+    const ids = await AppRuntime.runPromise(
+      Storage.Service.use((storage) => RemoteAttached.read(storage, owner, directory)),
+    )
+    if (ids.length === 0) return ids
+    const present = await AppRuntime.runPromise(
+      Session.Service.use((svc) =>
+        Effect.all(
+          ids.map((id) =>
+            svc.get(SessionID.make(id)).pipe(
+              Effect.as(true),
+              Effect.orElseSucceed(() => false),
+            ),
+          ),
+        ),
+      ),
+    )
+    const live = ids.filter((_, index) => present[index])
+    const stale = ids.filter((_, index) => !present[index])
+    if (stale.length > 0) {
+      await AppRuntime.runPromise(
+        Storage.Service.use((storage) =>
+          Effect.all(stale.map((id) => RemoteAttached.remove(storage, owner, directory, id))).pipe(Effect.asVoid),
+        ),
+      )
+    }
+    return live
+  }
 
   // kilocode_change - locally started sessions never announce to the remote
   // connection, so the mobile live list (fed by per-connection attached ids)
@@ -573,6 +627,7 @@ export namespace KiloSessions {
       }
       if (!hasRemoteSession(id)) return
       await attachedState.detach(id)
+      await forgetAttached(id)
     } catch (error) {
       log.warn("local session detach failed", { sessionID: id, error: String(error) })
     }
@@ -1392,6 +1447,7 @@ export namespace KiloSessions {
           checkHost()
           await attachedState.announce(id, { confirmOwnership: true })
           checkHost()
+          await saveAttached(relay.owner, directory, id)
         },
         detachSession: (id) => KiloSessions.detachRemoteSession(id),
         hasSession: (id) => KiloSessions.hasRemoteSession(id),
@@ -1451,9 +1507,24 @@ export namespace KiloSessions {
         return
       }
 
-      remote = { conn, sender, register }
+      remote = { conn, sender, register, owner: relay.owner, directory }
       if (conn.initialUpgrade) await conn.initialUpgrade
       if (roster && (seq !== remoteSeq || !conn.connected)) throw remoteAccessError(undefined)
+      const restored = await loadAttached(relay.owner, directory)
+      if (restored.length > 0) {
+        await Promise.all(
+          restored.map(async (id) => {
+            try {
+              await register(id, true)
+            } catch (error) {
+              log.warn("restored remote session registration failed", { sessionId: id, error: String(error) })
+            }
+          }),
+        )
+        await conn
+          .heartbeat()
+          .catch((error) => log.warn("restored remote sessions heartbeat failed", { error: String(error) }))
+      }
       if (lastPresenceIds.length > 0) attachedState.setPresence(lastPresenceIds)
       log.info("remote connection enabled", { connected: conn.connected })
       Telemetry.trackRemoteConnectionOpened()
@@ -1590,6 +1661,7 @@ export namespace KiloSessions {
     const { AppRuntime } = await import("@/effect/app-runtime")
     await AppRuntime.runPromise(SessionStatus.Service.use((svc) => svc.set(SessionID.make(id), { type: "idle" })))
     await attachedState.detach(id)
+    await forgetAttached(id)
     lastPresenceIds = lastPresenceIds.filter((existing) => existing !== id)
     statuses.delete(id)
   }

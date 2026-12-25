@@ -59,6 +59,17 @@ async function createSession(directory: string, body: { parentID?: string } = {}
   return SessionID.make(SessionRow.parse(await request(directory, "/session", body)).id)
 }
 
+const storageLayer = AppNodeBuilder.build(Storage.node)
+function clearAttached() {
+  return Effect.runPromise(
+    Effect.gen(function* () {
+      const storage = yield* Storage.Service
+      const keys = yield* storage.list(["remote-attached"]).pipe(Effect.orElseSucceed(() => [] as string[][]))
+      yield* Effect.all(keys.map((key) => storage.remove(key).pipe(Effect.ignore)))
+    }).pipe(Effect.provide(storageLayer)),
+  )
+}
+
 describe("KiloSessions.enableRemote managed credential", () => {
   let options: RemoteWS.Options | undefined
   let senderOptions: Parameters<typeof createSender>[0] | undefined
@@ -146,6 +157,7 @@ describe("KiloSessions.enableRemote managed credential", () => {
 
   afterEach(async () => {
     const pub = spyOn(Bus, "publish").mockResolvedValue(undefined as never)
+    await clearAttached()
     await using tmp = await tmpdir({ git: true })
     await provide({
       directory: tmp.path,
@@ -537,6 +549,40 @@ describe("KiloSessions.enableRemote managed credential", () => {
         await KiloSessions.enableRemote()
         const third = await options?.getSessions()
         expect(third?.sessions).toEqual([])
+      },
+    })
+  })
+
+  test("re-enabling remote restores remotely attached sessions after in-memory state is lost", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await provide({
+      directory: tmp.path,
+      fn: async () => {
+        await KiloSessions.enableRemote()
+        const id = await createSession(tmp.path)
+        await attach()(id, true)
+        expect((await options?.getSessions())?.sessions.map((session) => session.id)).toContain(id)
+
+        KiloSessions.disableRemote()
+        await KiloSessions.enableRemote()
+        expect((await options?.getSessions())?.sessions.map((session) => session.id)).toContain(id)
+      },
+    })
+  })
+
+  test("detaching a remote session prevents restoring it after in-memory state is lost", async () => {
+    await using tmp = await tmpdir({ git: true })
+    await provide({
+      directory: tmp.path,
+      fn: async () => {
+        await KiloSessions.enableRemote()
+        const id = await createSession(tmp.path)
+        await attach()(id, true)
+        await KiloSessions.detachRemoteSession(id)
+
+        KiloSessions.disableRemote()
+        await KiloSessions.enableRemote()
+        expect((await options?.getSessions())?.sessions.map((session) => session.id)).not.toContain(id)
       },
     })
   })

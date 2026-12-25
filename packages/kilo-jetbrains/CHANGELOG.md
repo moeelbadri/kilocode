@@ -1,5 +1,11 @@
 # Changelog
 
+## 7.10.1
+
+### Patch Changes
+
+- [#17537](https://github.com/Kilo-Org/kilocode/pull/17537) [`9958128`](https://github.com/Kilo-Org/kilocode/commit/99581282253acc0d7b2e87ae1d87164ac9dfc011) - Only show Agent Manager worktree error badges for failures visible in the main session.
+
 ## 7.11.0
 
 ### Minor Changes
@@ -861,6 +867,40 @@
 - [#12059](https://github.com/Kilo-Org/kilocode/pull/12059) [`8ea3f10`](https://github.com/Kilo-Org/kilocode/commit/8ea3f10495e28c8a131b805d51f8f7524895148b) - Increase spacing before non-initial user prompts in the JetBrains session transcript.
 
 ## [Unreleased]
+
+## [7.2.1-rc.27] - 2026-12-23
+
+### Added
+
+- Saved workspace environments are now exposed to hosted sessions, so a create request can select a saved environment instead of always starting from scratch.
+- Managed audio transcription works again for signed-in users on CLI-backed clients.
+- Organization policy approvals now distinguish organization-mandated approvals from local approvals that only need policy revalidation, so each one shows the right explanation and choices.
+
+### Fixed
+
+- A failed subagent session no longer marks its whole Agent Manager worktree as errored when the main session is healthy, and worktree status badges and the Agents tab attention dot reflect only root-session failures.
+- The account popup and file editor no longer rely on internal IDE APIs that blocked plugin verification.
+
+### Changed
+
+- Bundled Kilo Core CLI updated to 7.11.3.
+
+## [7.2.1-rc.25] - 2026-12-23
+
+### Added
+
+- Saved workspace environments are now exposed to hosted sessions, so a create request can select a saved environment instead of always starting from scratch.
+- Managed audio transcription works again for signed-in users on CLI-backed clients.
+- Organization policy approvals now distinguish organization-mandated approvals from local approvals that only need policy revalidation, so each one shows the right explanation and choices.
+
+### Fixed
+
+- A failed subagent session no longer marks its whole Agent Manager worktree as errored when the main session is healthy, and worktree status badges and the Agents tab attention dot reflect only root-session failures.
+- The account popup and file editor no longer rely on internal IDE APIs that blocked plugin verification.
+
+### Changed
+
+- Bundled Kilo Core CLI updated to 7.11.3.
 
 ## [7.2.1-rc.24] - 2026-12-22
 

@@ -215,7 +215,7 @@ Select an organization to open its hub, which mirrors the areas of the web sideb
 - **Billing** — the organization's plan, subscription state (renews, cancels at period end, trial, past due, or ended), seats used and total, any scheduled seat decrease, the auto top-up amount and threshold, and the organization [Kilo Pass](#kilo-pass-and-billing). It follows the web's role rules: billing roles see it, and other roles get an access-denied message. Every money-changing action — buy seats, change plan, or set up auto top-up — opens the web page on Android and shows plain text on iOS.
 - **Settings** — most areas open native screens: usage details, providers and models, guardrails, request logs, custom modes, groups, provider keys (BYOK), and audit logs. **SSO and domain** (enterprise) and **data collection** (teams) hand off to the web app shell and follow the web sidebar's role and plan rules. Email preferences, integrations, sub-organizations, and distribute funds have no settings row; open integrations from the hub's **Integrations** row.
 - **Custom modes**, **groups**, and **provider keys (BYOK)** — native screens instead of the web, described in [Organization custom modes and groups](#organization-custom-modes-and-groups) and [Provider keys](#provider-keys).
-- **Audit log** — a native read-only list of organization events with paging, shown to Owners, Admins, and Billing Managers. See [Audit Logs](/docs/collaborate/enterprise/audit-logs).
+- **Audit log** — a native read-only list of organization events with paging, shown only to Owners on Enterprise plans. See [Audit Logs](/docs/collaborate/enterprise/audit-logs).
 
 You can create an organization from **Profile** or from the no-organization state. Enter a name and the app creates it with the same defaults as the web flow, then switches to the new organization. The company domain stays a web dashboard setting.
 
@@ -251,9 +251,16 @@ Open a finished session and tap **Continue** to copy its conversation into a new
 
 The CLI must support importing sessions. If it does not, the app explains why and disables **Start** rather than creating an empty session. An unavailable model or repository also prevents starting until you choose an available option.
 
+Continuing a session has these account and organization restrictions:
+
+- The connected CLI must be signed in to the Kilo account that owns the source session. If it is signed out or signed in to another account, the import fails with an access error.
+- The connected CLI must be in its personal account context with no organization selected. If an organization is selected, the import is rejected even when the source session is personal.
+- A connected CLI imports personal sessions only. Organization sessions cannot be cloned to a connected CLI and are rejected by the personal relay.
+- Cloning to a Cloud Agent keeps the source session's account scope. A personal session clones to your personal account even when an organization is selected, and an organization session clones only within its source organization.
+
 ### Forking a session from a message
 
-Long-press a message in a Cloud Agent or remote CLI session and select **Fork from here** to start a new session cut at that point. This uses the same Continue screen described above, so you choose the destination and the model.
+Long-press a message in a Cloud Agent or remote CLI session and select **Fork from here** to start a new session cut at that point. This uses the same Continue screen described above, so you choose the destination and the model. Forking follows the same account and organization restrictions as Continue.
 
 - **Assistant message** — the fork keeps the transcript up to and including that message.
 - **User message** — the fork cuts before that message and puts its text in the new composer.

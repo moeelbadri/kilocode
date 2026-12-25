@@ -1659,7 +1659,15 @@ const layer = Layer.effect(
               existingModel?.api.npm === m.api.npm
                 ? (existingModel.variants ?? ProviderTransform.variants(m))
                 : ProviderTransform.variants(m)
-            const generated = customProviderVariants(parsedModel, model.provider?.npm ?? provider.npm, baseGenerate)
+            const disabled =
+              model.reasoning === false ||
+              (model.reasoning == null && existingModel?.capabilities.reasoning === false)
+            const generated = customProviderVariants(
+              parsedModel,
+              model.provider?.npm ?? provider.npm,
+              baseGenerate,
+              disabled,
+            )
             const merged = mergeDeep(generated, model.variants ?? {})
             // kilocode_change end
             parsedModel.variants = mapValues(

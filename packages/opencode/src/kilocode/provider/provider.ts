@@ -111,13 +111,19 @@ const FALLBACK_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"]
 type Variants = NonNullable<Provider.Model["variants"]>
 type Generate = (model: Provider.Model) => Variants
 
-export function customProviderVariants(model: Provider.Model, npm: unknown, generate: Generate): Variants {
+export function customProviderVariants(
+  model: Provider.Model,
+  npm: unknown,
+  generate: Generate,
+  disabled = false,
+): Variants {
   if (model.variants && Object.keys(model.variants).length > 0) return model.variants
+  if (disabled) return {}
 
   const supported = typeof npm === "string" && CUSTOM_PROVIDER_PACKAGES.has(npm) && model.api.npm === npm
   const variants = generate(model)
   if (Object.keys(variants).length > 0) return variants
-  if (!model.capabilities.reasoning || !supported) return variants
+  if (!supported) return variants
 
   return Object.fromEntries(
     FALLBACK_EFFORTS.map((effort) => {

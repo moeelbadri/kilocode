@@ -193,13 +193,14 @@ describe("custom provider fallback reasoning efforts", () => {
     }
   })
 
-  test("requires a reasoning model with an explicitly configured supported package", () => {
+  test("defaults to broad efforts unless reasoning is disabled or the package is unsupported", () => {
     const npm = "@ai-sdk/openai-compatible"
     const plain = mockModel({
       api: { id: "custom", url: "https://api.test.com", npm },
       capabilities: { ...mockModel().capabilities, reasoning: false },
     })
-    expect(customProviderVariants(plain, npm, () => ({}))).toEqual({})
+    expect(Object.keys(customProviderVariants(plain, npm, () => ({})))).toEqual(efforts)
+    expect(customProviderVariants(plain, npm, () => ({}), true)).toEqual({})
     expect(
       customProviderVariants(
         mockModel({ api: { id: "custom", url: "https://api.test.com", npm } }),

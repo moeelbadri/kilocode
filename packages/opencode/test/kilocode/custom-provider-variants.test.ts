@@ -43,3 +43,60 @@ it.instance(
     },
   },
 )
+
+it.instance(
+  "generates fallback reasoning efforts for custom models without reasoning metadata",
+  () =>
+    Effect.gen(function* () {
+      const providers = yield* Provider.use.list()
+      const model = providers[ProviderV2.ID.make("custom")]?.models["default-reasoning"]
+
+      expect(Object.keys(model?.variants ?? {})).toEqual(["none", "low", "medium", "high", "xhigh", "max"])
+    }),
+  {
+    config: {
+      provider: {
+        custom: {
+          name: "Custom",
+          npm: "@ai-sdk/openai-compatible",
+          options: { apiKey: "test" },
+          models: {
+            "default-reasoning": {
+              name: "Default Reasoning",
+              limit: { context: 128_000, output: 16_000 },
+            },
+          },
+        },
+      },
+    },
+  },
+)
+
+it.instance(
+  "skips fallback reasoning efforts when a custom model explicitly disables reasoning",
+  () =>
+    Effect.gen(function* () {
+      const providers = yield* Provider.use.list()
+      const model = providers[ProviderV2.ID.make("custom")]?.models["no-reasoning"]
+
+      expect(model?.variants).toEqual({})
+    }),
+  {
+    config: {
+      provider: {
+        custom: {
+          name: "Custom",
+          npm: "@ai-sdk/openai-compatible",
+          options: { apiKey: "test" },
+          models: {
+            "no-reasoning": {
+              name: "No Reasoning",
+              reasoning: false,
+              limit: { context: 128_000, output: 16_000 },
+            },
+          },
+        },
+      },
+    },
+  },
+)

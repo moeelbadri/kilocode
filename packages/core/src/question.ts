@@ -114,11 +114,16 @@ const layer = Layer.effect(
         Effect.gen(function* () {
           const existing = pending.get(input.requestID)
           if (!existing) return yield* new NotFoundError({ requestID: input.requestID })
+          // kilocode_change start - redact secret answers from session events
+          const shown = input.answers.map((answer, index) =>
+            existing.request.questions[index]?.secret ? ["<redacted>"] : [...answer],
+          )
           yield* events.publish(Event.Replied, {
             sessionID: existing.request.sessionID,
             requestID: existing.request.id,
-            answers: input.answers.map((answer) => [...answer]),
+            answers: shown,
           })
+          // kilocode_change end
           yield* Deferred.succeed(existing.deferred, input.answers)
           pending.delete(input.requestID)
         }),

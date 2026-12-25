@@ -35,7 +35,7 @@ function request(): QuestionRequest {
   }
 }
 
-async function mount(input: { root: string; requests: { path: string; body: unknown }[] }) {
+async function mount(input: { root: string; requests: { path: string; body: unknown }[]; request?: QuestionRequest }) {
   const state = path.join(input.root, "state")
   await mkdir(state, { recursive: true })
   await Bun.write(path.join(state, "kv.json"), "{}")
@@ -80,7 +80,7 @@ async function mount(input: { root: string; requests: { path: string; body: unkn
               <ThemeProvider mode="dark">
                 <SDKProvider url="http://test" directory={input.root} fetch={fetch} events={events.source}>
                   <box width={80} height={20}>
-                    <QuestionPrompt request={request()} />
+                    <QuestionPrompt request={input.request ?? request()} />
                   </box>
                 </SDKProvider>
               </ThemeProvider>
@@ -200,6 +200,51 @@ test("escape cancels the custom answer edit", async () => {
     prompt.app.mockInput.pressEscape()
     await prompt.app.flush()
     expect(requests.find((item) => item.path === "/question/question-1/reject")).toBeDefined()
+  } finally {
+    await prompt.cleanup()
+  }
+})
+
+test("secret answers are masked in the prompt and submitted with enter", async () => {
+  await using tmp = await tmpdir()
+  const requests: { path: string; body: unknown }[] = []
+  const prompt = await mount({
+    root: tmp.path,
+    requests,
+    request: {
+      id: "question-secret",
+      sessionID: "session-1",
+      questions: [
+        {
+          question: "Paste the TokenRouter key",
+          header: "Secret",
+          options: [],
+          custom: true,
+          secret: true,
+        },
+      ],
+    },
+  })
+
+  try {
+    await wait(async () => {
+      await prompt.app.renderOnce()
+      return prompt.app.renderer.currentFocusedEditor instanceof TextareaRenderable
+    })
+
+    const secret = "sk-hidden-123"
+    await prompt.app.mockInput.typeText(secret)
+    await prompt.app.flush()
+    await prompt.app.renderOnce()
+    const frame = prompt.app.captureCharFrame()
+    expect(frame).not.toContain(secret)
+    expect(frame).toContain("•")
+
+    prompt.app.mockInput.pressEnter()
+    await prompt.app.flush()
+    await wait(() => requests.some((item) => item.path === "/question/question-secret/reply"))
+    const reply = requests.find((item) => item.path === "/question/question-secret/reply")
+    expect((reply?.body as { answers?: string[][] })?.answers).toEqual([[secret]])
   } finally {
     await prompt.cleanup()
   }

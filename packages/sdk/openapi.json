@@ -36439,6 +36439,9 @@
           "headerKey": {
             "type": "string"
           },
+          "secret": {
+            "type": "boolean"
+          },
           "custom": {
             "type": "boolean"
           }
@@ -55828,6 +55831,9 @@
             "description": "Available choices"
           },
           "multiple": {
+            "type": "boolean"
+          },
+          "secret": {
             "type": "boolean"
           },
           "custom": {

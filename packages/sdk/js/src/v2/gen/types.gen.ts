@@ -1188,6 +1188,7 @@ export type QuestionInfo = {
   default?: string
   questionKey?: string
   headerKey?: string
+  secret?: boolean
   custom?: boolean
 }
 
@@ -7170,6 +7171,7 @@ export type QuestionV2Info = {
    */
   options: Array<QuestionV2Option>
   multiple?: boolean
+  secret?: boolean
   custom?: boolean
 }
 

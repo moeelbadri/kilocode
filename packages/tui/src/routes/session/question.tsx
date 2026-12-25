@@ -35,8 +35,14 @@ export function QuestionPrompt(props: {
   })
 
   let textarea: TextareaRenderable | undefined
+  // kilocode_change start - masked secret input state (value kept out of the rendered buffer)
+  const [secretLen, setSecretLen] = createSignal(0)
+  let secretValue = ""
+  let applyingSecret = false
+  // kilocode_change end
 
   const question = createMemo(() => questions()[store.tab])
+  const secret = createMemo(() => question()?.secret === true) // kilocode_change
   const confirm = createMemo(() => !single() && store.tab === questions().length)
   const options = createMemo(() => question()?.options ?? [])
   const custom = createMemo(() => question()?.custom !== false)
@@ -136,6 +142,7 @@ export function QuestionPrompt(props: {
 
   onMount(() => {
     selectTab(0) // kilocode_change
+    if (question()?.secret) setStore("editing", true) // kilocode_change
     const popMode = modeStack.push(QUESTION_MODE)
     onCleanup(popMode)
   })
@@ -169,6 +176,14 @@ export function QuestionPrompt(props: {
         desc: "Cancel answer edit",
         group: "Question",
         cmd: () => {
+          // kilocode_change start - escape cancels a secret prompt
+          if (secret()) {
+            secretValue = ""
+            setSecretLen(0)
+            reject()
+            return
+          }
+          // kilocode_change end
           setStore("editing", false)
         },
       },
@@ -178,10 +193,13 @@ export function QuestionPrompt(props: {
         desc: "Submit answer edit",
         group: "Question",
         cmd: () => {
-          const text = textarea?.plainText?.trim() ?? ""
+          // kilocode_change start - read the real secret value, never the masked buffer
+          const text = secret() ? secretValue.trim() : (textarea?.plainText?.trim() ?? "")
           const prev = store.custom[store.tab]
+          // kilocode_change end
 
           if (!text) {
+            if (secret()) return // kilocode_change - do not leave the secret prompt on empty submit
             if (prev) {
               const inputs = [...store.custom]
               inputs[store.tab] = ""
@@ -215,7 +233,7 @@ export function QuestionPrompt(props: {
           }
 
           pick(text, true)
-          setStore("editing", false)
+          if (!secret()) setStore("editing", false) // kilocode_change
         },
       },
     ],
@@ -414,6 +432,7 @@ export function QuestionPrompt(props: {
                   )
                 }}
               </For>
+              {/* kilocode_change start - masked secret input rendering */}
               <Show when={custom()}>
                 <box
                   onMouseOver={() => moveTo(options().length)}
@@ -423,23 +442,25 @@ export function QuestionPrompt(props: {
                     selectOption()
                   }}
                 >
-                  <box flexDirection="row">
-                    <box backgroundColor={other() ? theme.backgroundElement : undefined} paddingRight={1}>
-                      <text fg={other() ? tint(theme.textMuted, theme.secondary, 0.6) : theme.textMuted}>
-                        {`${options().length + 1}.`}
-                      </text>
-                    </box>
-                    <box backgroundColor={other() ? theme.backgroundElement : undefined}>
-                      <text fg={other() ? theme.secondary : customPicked() ? theme.success : theme.text}>
-                        {multi() ? `[${customPicked() ? "✓" : " "}] Type your own answer` : "Type your own answer"}
-                      </text>
-                    </box>
+                  <Show when={!secret()}>
+                    <box flexDirection="row">
+                      <box backgroundColor={other() ? theme.backgroundElement : undefined} paddingRight={1}>
+                        <text fg={other() ? tint(theme.textMuted, theme.secondary, 0.6) : theme.textMuted}>
+                          {`${options().length + 1}.`}
+                        </text>
+                      </box>
+                      <box backgroundColor={other() ? theme.backgroundElement : undefined}>
+                        <text fg={other() ? theme.secondary : customPicked() ? theme.success : theme.text}>
+                          {multi() ? `[${customPicked() ? "✓" : " "}] Type your own answer` : "Type your own answer"}
+                        </text>
+                      </box>
 
-                    <Show when={!multi()}>
-                      <text fg={theme.success}>{customPicked() ? " ✓" : ""}</text>
-                    </Show>
-                  </box>
-                  <Show when={store.editing}>
+                      <Show when={!multi()}>
+                        <text fg={theme.success}>{customPicked() ? " ✓" : ""}</text>
+                      </Show>
+                    </box>
+                  </Show>
+                  <Show when={store.editing || secret()}>
                     <box paddingLeft={3}>
                       <textarea
                         ref={(val: TextareaRenderable) => {
@@ -451,8 +472,8 @@ export function QuestionPrompt(props: {
                             val.gotoLineEnd()
                           })
                         }}
-                        initialValue={input()}
-                        placeholder="Type your own answer"
+                        initialValue={secret() ? "" : input()}
+                        placeholder={secret() ? "Enter secret (hidden)" : "Type your own answer"}
                         placeholderColor={theme.textMuted}
                         minHeight={1}
                         maxHeight={6}
@@ -460,16 +481,42 @@ export function QuestionPrompt(props: {
                         focusedTextColor={theme.text}
                         cursorColor={theme.primary}
                         cursorStyle={tuiConfig.cursor}
+                        selectable={!secret()}
+                        onContentChange={() => {
+                          if (!secret() || applyingSecret) return
+                          const el = textarea
+                          if (!el) return
+                          const raw = el.plainText ?? ""
+                          const masked = "•".repeat(secretLen())
+                          if (raw.startsWith(masked)) {
+                            secretValue += raw.slice(masked.length).replace(/[\r\n]/g, "")
+                          } else if (/^•*$/.test(raw) && raw.length <= secretLen()) {
+                            secretValue = secretValue.slice(0, raw.length)
+                          } else {
+                            const added = raw.replace(/•/g, "").replace(/[\r\n]/g, "")
+                            if (raw.length > secretLen()) secretValue += added
+                            else secretValue = secretValue.slice(0, raw.length)
+                          }
+                          const nextMasked = "•".repeat(secretValue.length)
+                          if (raw !== nextMasked) {
+                            applyingSecret = true
+                            el.setText(nextMasked)
+                            el.gotoLineEnd()
+                            applyingSecret = false
+                          }
+                          setSecretLen(secretValue.length)
+                        }}
                       />
                     </box>
                   </Show>
-                  <Show when={!store.editing && input()}>
+                  <Show when={!store.editing && !secret() && input()}>
                     <box paddingLeft={3}>
                       <text fg={theme.textMuted}>{input()}</text>
                     </box>
                   </Show>
                 </box>
               </Show>
+              {/* kilocode_change end */}
             </box>
           </box>
         </Show>
@@ -487,7 +534,7 @@ export function QuestionPrompt(props: {
                   <text>
                     <span style={{ fg: theme.textMuted }}>{q.header}:</span>{" "}
                     <span style={{ fg: answered() ? theme.text : theme.error }}>
-                      {answered() ? value() : "(not answered)"}
+                      {answered() ? (q.secret ? "••••••••" : value()) : "(not answered)" /* kilocode_change */}
                     </span>
                   </text>
                 </box>

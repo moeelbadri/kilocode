@@ -7,6 +7,7 @@ import { SessionCompaction } from "@/session/compaction" // kilocode_change - co
 import { QuestionTool } from "./question"
 // kilocode_change start
 import { SuggestTool } from "../kilocode/suggestion/tool"
+import { SecretInputTool } from "../kilocode/tool/secret-input"
 import { Command } from "@/command"
 // kilocode_change end
 import { ShellTool } from "./shell"
@@ -141,6 +142,7 @@ const layer = Layer.effect(
     const task = yield* TaskTool
     const read = yield* ReadTool
     const question = yield* QuestionTool
+    const secretInput = yield* SecretInputTool // kilocode_change
     const todo = yield* TodoWriteTool
     const lsptool = yield* LspTool
     const plan = yield* PlanExitTool
@@ -329,6 +331,7 @@ const layer = Layer.effect(
           skill: Tool.init(skilltool),
           patch: Tool.init(patchtool),
           question: Tool.init(question),
+          secretInput: Tool.init(secretInput), // kilocode_change
           lsp: Tool.init(lsptool),
           contextInfo: Tool.init(contextInfoTool), // kilocode_change
           compact: Tool.init(compactTool), // kilocode_change
@@ -352,6 +355,7 @@ const layer = Layer.effect(
             [
               tool.invalid,
               ...(questionEnabled ? [tool.question] : []),
+              ...(questionEnabled && flags.client === "cli" ? [tool.secretInput] : []), // kilocode_change - masked TUI-only secret input
               tool.shell,
               tool.read,
               tool.glob,

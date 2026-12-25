@@ -136,12 +136,17 @@ export const layer = Layer.effect(
         return yield* new NotFoundError({ requestID: input.requestID })
       }
       pending.delete(input.requestID)
-      yield* Effect.logInfo("replied", { requestID: input.requestID, answers: input.answers })
+      // kilocode_change start - never expose secret answers in logs or session events
+      const shown = input.answers.map((answer, index) =>
+        existing.info.questions[index]?.secret ? ["<redacted>"] : [...answer],
+      )
+      yield* Effect.logInfo("replied", { requestID: input.requestID, answers: shown })
       yield* events.publish(Event.Replied, {
         sessionID: existing.info.sessionID,
         requestID: existing.info.id,
-        answers: input.answers.map((a) => [...a]),
+        answers: shown,
       })
+      // kilocode_change end
       yield* Deferred.succeed(existing.deferred, input.answers)
     })
 

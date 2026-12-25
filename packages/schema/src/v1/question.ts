@@ -50,6 +50,11 @@ const base = {
 
 export const Info = Schema.Struct({
   ...base,
+  // kilocode_change start - masked secret input; internal only, not part of the model-facing Prompt schema
+  secret: Schema.optional(Schema.Boolean).annotate({
+    description: "Whether this answer is a secret that the client must mask; servers must not persist or expose it",
+  }),
+  // kilocode_change end
   custom: Schema.optional(Schema.Boolean).annotate({ description: "Allow typing a custom answer (default: true)" }),
 }).annotate({ identifier: "QuestionInfo" })
 export const Prompt = Schema.Struct(base).annotate({ identifier: "QuestionPrompt" })

@@ -15,7 +15,7 @@ import { ProviderError } from "@/provider/error"
 import { Effect, Schema } from "effect"
 import type { LanguageModelV3 } from "@ai-sdk/provider"
 import { mapValues, omit, pickBy } from "remeda"
-import { reasoningSummary } from "./reasoning-summary"
+import { resolve as resolveVariants, type Variants } from "./variants"
 import {
   dropBlankEndpoint,
   isVertexHost,
@@ -88,6 +88,14 @@ export function patchModelsDevModel(providerID: string, source: any) {
 // ---------------------------------------------------------------------------
 
 export function patchConfigModel(cfg: any, existing: any) {
+  const variants =
+    Object.hasOwn(cfg, "variants") && cfg.variants != null
+      ? mapValues(
+          pickBy(cfg.variants, (v) => !!v && !v.disabled),
+          (v) => omit(v, ["disabled"]),
+        )
+      : undefined
+
   return {
     recommendedIndex: cfg.recommendedIndex ?? existing?.recommendedIndex,
     prompt: cfg.prompt ?? existing?.prompt,
@@ -97,18 +105,10 @@ export function patchConfigModel(cfg: any, existing: any) {
     terminalBench: existing?.terminalBench,
     autoRouting: existing?.autoRouting,
     ai_sdk_provider: cfg.ai_sdk_provider ?? existing?.ai_sdk_provider,
-    variants: cfg.variants
-      ? mapValues(
-          pickBy(cfg.variants, (v) => !!v && !v.disabled),
-          (v) => omit(v, ["disabled"]),
-        )
-      : {},
+    ...(variants === undefined ? {} : { variants }),
   }
 }
 
-const CUSTOM_PROVIDER_PACKAGES = new Set(["@ai-sdk/openai-compatible", "@ai-sdk/openai", "@ai-sdk/anthropic"])
-const FALLBACK_EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"]
-type Variants = NonNullable<Provider.Model["variants"]>
 type Generate = (model: Provider.Model) => Variants
 
 export function customProviderVariants(
@@ -117,32 +117,7 @@ export function customProviderVariants(
   generate: Generate,
   disabled = false,
 ): Variants {
-  if (model.variants && Object.keys(model.variants).length > 0) return model.variants
-  if (disabled) return {}
-
-  const supported = typeof npm === "string" && CUSTOM_PROVIDER_PACKAGES.has(npm) && model.api.npm === npm
-  const variants = generate(model)
-  if (Object.keys(variants).length > 0) return variants
-  if (!supported) return variants
-
-  return Object.fromEntries(
-    FALLBACK_EFFORTS.map((effort) => {
-      if (npm === "@ai-sdk/anthropic") {
-        return [effort, effort === "none" ? { thinking: { type: "disabled" } } : { effort }]
-      }
-      if (npm === "@ai-sdk/openai") {
-        return [
-          effort,
-          {
-            reasoningEffort: effort,
-            reasoningSummary: reasoningSummary(model),
-            include: ["reasoning.encrypted_content"],
-          },
-        ]
-      }
-      return [effort, { reasoningEffort: effort }]
-    }),
-  )
+  return resolveVariants({ model, npm, generate, modelVariants: model.variants, disabled })
 }
 
 // ---------------------------------------------------------------------------

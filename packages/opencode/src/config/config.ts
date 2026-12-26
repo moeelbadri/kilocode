@@ -44,6 +44,7 @@ import z from "zod" // kilocode_change - Kilo config compatibility schemas
 // kilocode_change start
 import { ZodOverride } from "@opencode-ai/core/effect-zod"
 import { KilocodeConfig } from "../kilocode/config/config"
+import { ProviderConfig } from "../kilocode/config/provider-variants"
 import { Excess } from "../kilocode/config/excess"
 import { sanitizeProjectMcpHeaders } from "../kilocode/config/mcp-headers"
 import { primaryPaths } from "../kilocode/primary-worktree"
@@ -156,7 +157,8 @@ async function resolveLoadedPlugins<T extends { plugin?: ConfigPluginV1.Spec[] }
   return config
 }
 
-export type Info = ConfigV1.Info & {
+export type Info = Omit<ConfigV1.Info, "provider"> & {
+  provider?: ProviderConfig.Config["provider"]
   // kilocode_change - keep exported so existing Config.Info call sites don't need repo-wide migration to ConfigV1.Info
   // plugin_origins is derived state, not a persisted config field. It keeps each winning plugin spec together
   // with the file and scope it came from so later runtime code can make location-sensitive decisions.
@@ -172,8 +174,8 @@ export type Info = ConfigV1.Info & {
   // kilocode_change end
 }
 
-// kilocode_change - value re-export for the call sites that pass Config.Info as a schema
-export const Info = ConfigV1.Info
+// kilocode_change - CLI-owned provider variants extend the shared config schema
+export const Info = ProviderConfig.Config
 
 type State = {
   config: Info
@@ -312,7 +314,7 @@ const layer = Layer.effect(
           action: diagnostic.message,
         }),
       )
-      return ConfigParse.schema(ConfigV1.Info, result.value, source)
+      return ConfigParse.schema(Info, result.value, source)
     })
 
     const fetchRemoteJson = Effect.fnUntraced(function* <S extends Schema.Top>(
@@ -1129,7 +1131,7 @@ const layer = Layer.effect(
         read: readConfigFile,
         parse: (input, file) =>
           ConfigParse.schema(
-            ConfigV1.Info,
+            Info,
             ConfigV2Compat.lower(normalizeLoadedConfig(ConfigParse.jsonc(input, file), file), file).value,
             file,
           ),

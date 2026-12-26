@@ -38,7 +38,6 @@ import {
   KILO_MODEL_SCHEMA_EXTENSIONS,
   patchModelsDevModel as patchKiloModel,
   patchConfigModel as patchKiloConfigModel,
-  customProviderVariants,
   patchCustomLoaderResult,
   resolveEndpointOptions,
   publicKiloProvider,
@@ -49,6 +48,7 @@ import {
   wrapFirstByte,
   vertexAuthFetch,
 } from "@/kilocode/provider/provider"
+import { resolve as resolveVariants } from "@/kilocode/provider/variants" // kilocode_change
 import * as ModelsRefresh from "@/kilocode/provider/models-refresh"
 import * as ManagedInference from "@/kilocode/provider/managed-inference"
 import * as UtsGateway from "@/kilocode/provider/uts-gateway" // kilocode_change
@@ -1662,18 +1662,16 @@ const layer = Layer.effect(
             const disabled =
               model.reasoning === false ||
               (model.reasoning == null && existingModel?.capabilities.reasoning === false)
-            const generated = customProviderVariants(
-              parsedModel,
-              model.provider?.npm ?? provider.npm,
-              baseGenerate,
+            const generated = resolveVariants({
+              model: parsedModel,
+              npm: model.provider?.npm ?? provider.npm,
+              generate: baseGenerate,
+              modelVariants: model.variants,
+              providerVariants: provider.variants,
               disabled,
-            )
-            const merged = mergeDeep(generated, model.variants ?? {})
+            })
             // kilocode_change end
-            parsedModel.variants = mapValues(
-              pickBy(merged, (v): v is NonNullable<typeof v> => !!v && !v.disabled), // kilocode_change - drop null delete sentinels
-              (v) => omit(v, ["disabled"]),
-            )
+            parsedModel.variants = generated
             parsed.models[modelID] = parsedModel
           }
           database[providerID] = parsed
@@ -1826,18 +1824,20 @@ const layer = Layer.effect(
             )
               delete provider.models[modelID]
 
-            if (model.variants === undefined) {
-              model.variants = mapValues(ProviderTransform.variants(model), (v) => v)
-            }
-
-            const configVariants = configProvider?.models?.[modelID]?.variants
-            if (configVariants && model.variants) {
-              const merged = mergeDeep(model.variants, configVariants)
-              model.variants = mapValues(
-                pickBy(merged, (v): v is NonNullable<typeof v> => !!v && !v.disabled), // kilocode_change - drop null delete sentinels
-                (v) => omit(v, ["disabled"]),
-              )
-            }
+            const configModel = configProvider?.models?.[modelID]
+            const catalogModel = catalog[providerID]?.models[modelID]
+            const disabled =
+              configModel?.reasoning === false ||
+              (configModel?.reasoning == null && catalogModel?.capabilities.reasoning === false)
+            model.variants = resolveVariants({
+              model,
+              npm: model.api.npm,
+              generate: (input) => model.variants ?? ProviderTransform.variants(input),
+              modelVariants: configModel?.variants,
+              providerVariants: configProvider?.variants,
+              disabled,
+              fallback: false,
+            })
           }
 
           if (Object.keys(provider.models).length === 0) {
@@ -1922,17 +1922,19 @@ const layer = Layer.effect(
           delete entry.models[modelID]
           continue
         }
-        if (model.variants === undefined) {
-          model.variants = mapValues(ProviderTransform.variants(model), (v) => v)
-        }
-        const configVariants = configProvider?.models?.[modelID]?.variants
-        if (configVariants && model.variants) {
-          const merged = mergeDeep(model.variants, configVariants)
-          model.variants = mapValues(
-            pickBy(merged, (v): v is NonNullable<typeof v> => !!v && !v.disabled),
-            (v) => omit(v, ["disabled"]),
-          )
-        }
+        const configModel = configProvider?.models?.[modelID]
+        const disabled =
+          configModel?.reasoning === false ||
+          (configModel?.reasoning == null && model.capabilities.reasoning === false)
+        model.variants = resolveVariants({
+          model,
+          npm: model.api.npm,
+          generate: (input) => model.variants ?? ProviderTransform.variants(input),
+          modelVariants: configModel?.variants,
+          providerVariants: configProvider?.variants,
+          disabled,
+          fallback: false,
+        })
       }
       const catalog = { ...base.catalog, [ProviderV2.ID.kilo]: raw }
       const providers =

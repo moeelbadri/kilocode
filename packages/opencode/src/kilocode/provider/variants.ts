@@ -1,0 +1,67 @@
+import type { Provider } from "@/provider/provider"
+import { isRecord } from "@/util/record"
+import { reasoningSummary } from "./reasoning-summary"
+
+const PACKAGES = new Set(["@ai-sdk/openai-compatible", "@ai-sdk/openai", "@ai-sdk/anthropic"])
+const EFFORTS = ["none", "low", "medium", "high", "xhigh", "max"]
+
+type Variants = NonNullable<Provider.Model["variants"]>
+type ConfigVariants = Readonly<Record<string, Readonly<Record<string, unknown>> | null>>
+
+function clean(input: ConfigVariants): Variants {
+  const result: Variants = {}
+  for (const [id, value] of Object.entries(input)) {
+    if (!isRecord(value) || value.disabled === true) continue
+    const options = { ...value }
+    delete options.disabled
+    result[id] = options
+  }
+  return result
+}
+
+function fallback(model: Provider.Model, npm: unknown): Variants {
+  return Object.fromEntries(
+    EFFORTS.map((effort) => {
+      if (npm === "@ai-sdk/anthropic") {
+        return [effort, effort === "none" ? { thinking: { type: "disabled" } } : { effort }]
+      }
+      if (npm === "@ai-sdk/openai") {
+        return [
+          effort,
+          {
+            reasoningEffort: effort,
+            reasoningSummary: reasoningSummary(model),
+            include: ["reasoning.encrypted_content"],
+          },
+        ]
+      }
+      return [effort, { reasoningEffort: effort }]
+    }),
+  )
+}
+
+export function resolve(input: {
+  model: Provider.Model
+  npm: unknown
+  generate: (model: Provider.Model) => Variants
+  modelVariants?: ConfigVariants
+  providerVariants?: ConfigVariants
+  disabled?: boolean
+  fallback?: boolean
+}): Variants {
+  if (input.modelVariants !== undefined) {
+    if (input.modelVariants === input.model.variants) return input.model.variants ?? {}
+    return clean(input.modelVariants)
+  }
+  if (input.disabled) return {}
+  if (input.providerVariants !== undefined) return clean(input.providerVariants)
+
+  const generated = input.generate(input.model)
+  if (Object.keys(generated).length > 0) return generated
+  if (input.fallback === false) return generated
+
+  const supported = typeof input.npm === "string" && PACKAGES.has(input.npm) && input.model.api.npm === input.npm
+  return supported ? fallback(input.model, input.npm) : generated
+}
+
+export type { ConfigVariants, Variants }

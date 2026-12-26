@@ -196,23 +196,35 @@ Rules are evaluated top-to-bottom — the **last** matching rule wins. Put broad
 ```jsonc
 {
   "provider": {
-    "anthropic": {
+    "infinity-router": {
+      "name": "Infinity Router",
+      "npm": "@ai-sdk/openai-compatible",
       "options": {
-        "apiKey": "sk-...",
+        "apiKey": "...",
         "baseURL": "https://custom.endpoint/v1",
         "timeout": 300000,
       },
       "models": {
-        "custom-model": { "name": "My Model" },
+        "custom-model": {
+          "name": "My Model",
+          "variants": {
+            "low": { "reasoningEffort": "low" },
+          },
+        },
       },
-      "whitelist": ["claude-*"],
-      "blacklist": ["claude-2*"],
+      "variants": {
+        "low": { "reasoningEffort": "low" },
+        "high": { "reasoningEffort": "high" },
+        "max": { "reasoningEffort": "max" },
+      },
     },
   },
   "disabled_providers": ["openai"],
-  "enabled_providers": ["anthropic"],
+  "enabled_providers": ["infinity-router"],
 }
 ```
+
+Provider-level `variants` are inherited by models that do not define their own `variants`. A model-level map replaces the provider map rather than merging with it, so a model can expose a narrower supported set. Set `disabled: true` on an entry to remove it. For example, an Infinity Router provider can declare `low`, `high`, and `max` at the provider level, while a model can override that exact set with only the entries it supports.
 
 ### Disabling Built-in Providers
 

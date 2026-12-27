@@ -14,7 +14,7 @@ export function DialogVariant() {
         title: "Default",
         onSelect: () => {
           dialog.clear()
-          local.model.variant.set(undefined)
+          local.model.variant.set(local.model.variant.defaultValue()) // kilocode_change - reset to the configured/default variant
         },
       },
       ...local.model.variant.list().map((variant) => ({

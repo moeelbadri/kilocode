@@ -33,6 +33,12 @@ export function parseModel(model: string) {
   }
 }
 
+// kilocode_change start
+export function defaultVariant(variants: readonly string[]) {
+  return variants.find((variant) => variant === "medium") ?? variants.at(0) ?? "default"
+}
+// kilocode_change end
+
 export function recentModels(
   model: { providerID: string; modelID: string },
   recent: { providerID: string; modelID: string }[],
@@ -429,17 +435,27 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           })
         },
         variant: {
+          // kilocode_change start - prefer the configured agent variant, then a model default
+          defaultValue() {
+            const list = this.list()
+            const configured = agent.current()?.variant
+            if (configured && list.includes(configured)) return configured
+            return defaultVariant(list)
+          },
           selected() {
             const m = currentModel()
             if (!m) return undefined
             const key = `${m.providerID}/${m.modelID}`
-            return modelStore.variant[key]
+            const stored = modelStore.variant[key]
+            if (stored && stored !== "default") return stored
+            return this.defaultValue()
           },
           current() {
+            const list = this.list()
+            if (list.length === 0) return undefined
             const v = this.selected()
-            if (!v) return undefined
-            if (!this.list().includes(v)) return undefined
-            return v
+            if (v && list.includes(v)) return v
+            return this.defaultValue()
           },
           list() {
             const m = currentModel()
@@ -459,18 +475,10 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
           cycle() {
             const variants = this.list()
             if (variants.length === 0) return
-            const current = this.current()
-            if (!current) {
-              this.set(variants[0])
-              return
-            }
-            const index = variants.indexOf(current)
-            if (index === -1 || index === variants.length - 1) {
-              this.set(undefined)
-              return
-            }
-            this.set(variants[index + 1])
+            const index = variants.indexOf(this.current() ?? "")
+            this.set(variants[(index + 1) % variants.length])
           },
+          // kilocode_change end
         },
       }
     }

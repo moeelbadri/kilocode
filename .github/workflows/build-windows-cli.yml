@@ -1,0 +1,40 @@
+name: build-windows-cli
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-bun
+
+      - name: Build Windows x64 CLI
+        working-directory: packages/opencode
+        env:
+          KILO_CHANNEL: main
+        run: bun run script/build.ts --target=windows-x64
+
+      - name: Package Windows CLI
+        run: |
+          cd packages/opencode/dist/@kilocode/cli-windows-x64/bin
+          zip -q -X -r "$RUNNER_TEMP/kilo-windows-x64.zip" ./*
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: cli-windows-${{ github.run_number }}
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP/kilo-windows-x64.zip" \
+            --repo "$GITHUB_REPOSITORY" \
+            --title "Kilo CLI Windows x64 ($TAG)" \
+            --notes "Cross-compiled CLI build from commit ${{ github.sha }}. Unzip and run kilo.exe." \
+            --latest

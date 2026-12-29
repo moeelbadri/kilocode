@@ -61,6 +61,7 @@ export const KILO_MODEL_SCHEMA_EXTENSIONS = {
       models: Schema.Array(Schema.String),
     }),
   ),
+  variantDefault: Schema.optional(Schema.String),
   ai_sdk_provider: Schema.optional(Schema.Literals(AI_SDK_PROVIDERS)),
 }
 

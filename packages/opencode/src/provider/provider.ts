@@ -49,6 +49,7 @@ import {
   vertexAuthFetch,
 } from "@/kilocode/provider/provider"
 import { resolve as resolveVariants } from "@/kilocode/provider/variants" // kilocode_change
+import * as ProviderModelVariants from "@/kilocode/provider/model-variants" // kilocode_change
 import * as ModelsRefresh from "@/kilocode/provider/models-refresh"
 import * as ManagedInference from "@/kilocode/provider/managed-inference"
 import * as UtsGateway from "@/kilocode/provider/uts-gateway" // kilocode_change
@@ -1577,6 +1578,42 @@ const layer = Layer.effect(
             models: existing?.models ?? {},
           }
 
+          // kilocode_change start - discover per-model effort variants from provider /models metadata
+          const discoverable =
+            provider.variants === undefined &&
+            (provider.npm === "@ai-sdk/openai-compatible" ||
+              Object.values(provider.models ?? {}).some(
+                (item) => item?.provider?.npm === "@ai-sdk/openai-compatible",
+              )) &&
+            Object.values(provider.models ?? {}).some(
+              (item) => item && item.variants === undefined && item.reasoning !== false,
+            )
+          const discovered: Record<string, ProviderModelVariants.Discovered> = discoverable
+            ? yield* Effect.gen(function* () {
+                const options: Record<string, any> = parsed.options ?? {}
+                const baseURL = typeof options.baseURL === "string" ? options.baseURL : undefined
+                if (!baseURL || baseURL.includes("${")) return {}
+                const env = yield* dep.env()
+                const auth = yield* dep.auth(providerID).pipe(Effect.catch(() => Effect.succeed(undefined)))
+                const configured = typeof options.apiKey === "string" ? options.apiKey : undefined
+                const apiKey =
+                  configured ??
+                  parsed.env
+                    .map((name) => env[name])
+                    .find((value): value is string => typeof value === "string" && value.length > 0) ??
+                  (auth?.type === "api" ? auth.key : auth?.type === "oauth" ? auth.access : undefined)
+                const headers = isRecord(options.headers)
+                  ? Object.fromEntries(
+                      Object.entries(options.headers).filter(
+                        (entry): entry is [string, string] => typeof entry[1] === "string",
+                      ),
+                    )
+                  : undefined
+                return yield* Effect.promise(() => ProviderModelVariants.fetchModels({ baseURL, apiKey, headers }))
+              })
+            : {}
+          // kilocode_change end
+
           for (const [modelID, model] of Object.entries(provider.models ?? {})) {
             if (!model) continue // kilocode_change - null entries are transient delete sentinels
             const existingModel = parsed.models[model.id ?? modelID]
@@ -1595,6 +1632,10 @@ const layer = Layer.effect(
               if (model.id && model.id !== modelID) return modelID
               return existingModel?.name ?? modelID
             })
+            // kilocode_change start
+            const discoveredModel =
+              apiNpm === "@ai-sdk/openai-compatible" ? (discovered[apiID] ?? discovered[modelID]) : undefined
+            // kilocode_change end
             const parsedModel: Model = {
               id: ModelV2.ID.make(modelID),
               api: {
@@ -1668,10 +1709,21 @@ const layer = Layer.effect(
               generate: baseGenerate,
               modelVariants: model.variants,
               providerVariants: provider.variants,
+              discoveredVariants: discoveredModel?.variants,
               disabled,
             })
             // kilocode_change end
             parsedModel.variants = generated
+            // kilocode_change start
+            if (
+              model.variants === undefined &&
+              provider.variants === undefined &&
+              model.reasoning !== false &&
+              discoveredModel?.default &&
+              Object.hasOwn(discoveredModel.variants, discoveredModel.default)
+            )
+              parsedModel.variantDefault = discoveredModel.default
+            // kilocode_change end
             parsed.models[modelID] = parsedModel
           }
           database[providerID] = parsed

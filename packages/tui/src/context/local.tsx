@@ -440,6 +440,11 @@ export const { use: useLocal, provider: LocalProvider } = createSimpleContext({
             const list = this.list()
             const configured = agent.current()?.variant
             if (configured && list.includes(configured)) return configured
+            const current = currentModel()
+            const provider = current ? sync.data.provider.find((item) => item.id === current.providerID) : undefined
+            const info = current ? provider?.models[current.modelID] : undefined
+            const preferred = info ? Reflect.get(info, "variantDefault") : undefined
+            if (typeof preferred === "string" && list.includes(preferred)) return preferred
             return defaultVariant(list)
           },
           selected() {

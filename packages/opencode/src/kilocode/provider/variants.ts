@@ -46,6 +46,7 @@ export function resolve(input: {
   generate: (model: Provider.Model) => Variants
   modelVariants?: ConfigVariants
   providerVariants?: ConfigVariants
+  discoveredVariants?: ConfigVariants
   disabled?: boolean
   fallback?: boolean
 }): Variants {
@@ -55,6 +56,10 @@ export function resolve(input: {
   }
   if (input.disabled) return {}
   if (input.providerVariants !== undefined) return clean(input.providerVariants)
+  if (input.discoveredVariants !== undefined) {
+    const discovered = clean(input.discoveredVariants)
+    if (Object.keys(discovered).length > 0) return discovered
+  }
 
   const generated = input.generate(input.model)
   if (Object.keys(generated).length > 0) return generated

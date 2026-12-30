@@ -38,7 +38,11 @@ function eventResponse(events: EventV2.Interface, request: HttpServerRequest.Htt
         Queue.offerUnsafe(queue, event.payload)
       }
       return Effect.acquireRelease(
-        Effect.sync(() => GlobalBus.on("event", listener)),
+        Effect.sync(() => {
+          GlobalBus.on("event", listener)
+          // Announce the connection only once the listener is attached, so no later event is lost.
+          Queue.offerUnsafe(queue, { id: eventID(), type: "server.connected", properties: {} })
+        }),
         () => Effect.sync(() => void GlobalBus.off("event", listener)),
       )
     }).pipe(Stream.takeUntil((event) => event?.type === "server.instance.disposed"))
@@ -50,8 +54,10 @@ function eventResponse(events: EventV2.Interface, request: HttpServerRequest.Htt
 
     yield* Effect.logInfo("event connected")
     return HttpServerResponse.stream(
-      Stream.make({ id: eventID(), type: "server.connected", properties: {} }).pipe(
-        Stream.concat(output.pipe(Stream.merge(heartbeat, { haltStrategy: "left" }))),
+      // kilocode_change start - the listener stream emits server.connected itself
+      output.pipe(
+        Stream.merge(heartbeat, { haltStrategy: "left" }),
+        // kilocode_change end
         Stream.map(eventData),
         Stream.pipeThroughChannel(Sse.encode()),
         Stream.encodeText,

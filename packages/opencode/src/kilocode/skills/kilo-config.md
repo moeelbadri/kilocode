@@ -224,7 +224,7 @@ Rules are evaluated top-to-bottom — the **last** matching rule wins. Put broad
 }
 ```
 
-Provider-level `variants` are inherited by models that do not define their own `variants`. A model-level map replaces the provider map rather than merging with it, so a model can expose a narrower supported set. Set `disabled: true` on an entry to remove it. For example, an Infinity Router provider can declare `low`, `high`, and `max` at the provider level, while a model can override that exact set with only the entries it supports.
+Provider-level `variants` are inherited by models that do not define their own `variants`. A model-level map replaces the provider map rather than merging with it, so a model can expose a narrower supported set. Set `disabled: true` on an entry to remove it; a map that only disables entries removes them from the inherited list instead of replacing it. For example, an Infinity Router provider can declare `low`, `high`, and `max` at the provider level, while a model can override that exact set with only the entries it supports.
 
 ### Disabling Built-in Providers
 

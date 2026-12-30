@@ -123,6 +123,47 @@ it.instance(
 )
 
 it.instance(
+  "a disable-only map removes entries from the inherited variants",
+  () =>
+    Effect.gen(function* () {
+      const providers = yield* Provider.use.list()
+      const provider = providers[ProviderV2.ID.make("infinity-router")]
+
+      expect(Object.keys(provider?.models["without-high"]?.variants ?? {})).toEqual(["low", "max"])
+      expect(Object.keys(provider?.models["inherits"]?.variants ?? {})).toEqual(["low", "high", "max"])
+    }),
+  {
+    config: {
+      provider: {
+        "infinity-router": {
+          name: "Infinity Router",
+          npm: "@ai-sdk/openai-compatible",
+          variants: variants({
+            low: { reasoningEffort: "low" },
+            high: { reasoningEffort: "high" },
+            max: { reasoningEffort: "max" },
+          }),
+          options: { apiKey: "test" },
+          models: {
+            "without-high": {
+              name: "Without High",
+              reasoning: true,
+              limit: { context: 128_000, output: 16_000 },
+              variants: { high: { disabled: true } },
+            },
+            inherits: {
+              name: "Inherits",
+              reasoning: true,
+              limit: { context: 128_000, output: 16_000 },
+            },
+          },
+        },
+      },
+    } as Config.Info,
+  },
+)
+
+it.instance(
   "reasoning false suppresses provider variants",
   () =>
     Effect.gen(function* () {

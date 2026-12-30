@@ -1,3 +1,4 @@
+import { omit } from "remeda"
 import type { Provider } from "@/provider/provider"
 import { isRecord } from "@/util/record"
 import { reasoningSummary } from "./reasoning-summary"
@@ -17,6 +18,14 @@ function clean(input: ConfigVariants): Variants {
     result[id] = options
   }
   return result
+}
+
+// A map whose entries only disable variants removes them from the inherited set instead of replacing it.
+function removals(input: ConfigVariants) {
+  const entries = Object.entries(input)
+  if (entries.length === 0) return
+  if (entries.some(([, value]) => isRecord(value) && value.disabled !== true)) return
+  return entries.map(([id]) => id)
 }
 
 function fallback(model: Provider.Model, npm: unknown): Variants {
@@ -52,10 +61,16 @@ export function resolve(input: {
 }): Variants {
   if (input.modelVariants !== undefined) {
     if (input.modelVariants === input.model.variants) return input.model.variants ?? {}
+    const removed = removals(input.modelVariants)
+    if (removed) return omit(resolve({ ...input, modelVariants: undefined }), removed)
     return clean(input.modelVariants)
   }
   if (input.disabled) return {}
-  if (input.providerVariants !== undefined) return clean(input.providerVariants)
+  if (input.providerVariants !== undefined) {
+    const removed = removals(input.providerVariants)
+    if (removed) return omit(resolve({ ...input, providerVariants: undefined }), removed)
+    return clean(input.providerVariants)
+  }
   if (input.discoveredVariants !== undefined) {
     const discovered = clean(input.discoveredVariants)
     if (Object.keys(discovered).length > 0) return discovered

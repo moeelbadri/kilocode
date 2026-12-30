@@ -68,6 +68,7 @@ function forkStderrDrain(stream: ReadableStream<Uint8Array>, into: string[]) {
 
 function isolatedEnv(home: string, configJson: string): Record<string, string> {
   return {
+    PWD: home, // kilocode_change
     KILO_TEST_HOME: home,
     HOME: home,
     XDG_CONFIG_HOME: path.join(home, ".config"),
@@ -224,7 +225,7 @@ export function withCliFixture<A, E>(
         .pipe(Effect.retry(Schedule.spaced("50 millis").pipe(Schedule.both(Schedule.recurs(20)))), Effect.ignore),
     )
 
-    const configJson = JSON.stringify(testProviderConfig(llm.url))
+    const configJson = JSON.stringify({ ...testProviderConfig(llm.url), snapshot: false }) // kilocode_change
     const env = isolatedEnv(home, configJson)
 
     const spawn = Effect.fn("opencode.spawn")(function* (args: string[], opts?: SpawnOpts) {
@@ -292,6 +293,7 @@ export function withCliFixture<A, E>(
           ...opts.env,
           KILO_CONFIG_CONTENT: JSON.stringify({
             ...testProviderConfig(llm.url),
+            snapshot: false, // kilocode_change
             permission: opts.permission,
           }),
         },

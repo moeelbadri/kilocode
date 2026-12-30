@@ -1055,6 +1055,8 @@ if (process.platform !== "win32") {
         })
         expect(calls).toEqual(["/approved:search", "/approved:review"])
         calls.length = 0
+        scripted.kill()
+        yield* Effect.promise(() => scripted.exited)
         const widget = (name: string, target = "catalog") =>
           Effect.promise(async () => {
             const response = await fetch(`${server.url}/experimental/mcp/call-tool`, {

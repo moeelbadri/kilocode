@@ -25,6 +25,10 @@ describe("search target confinement", () => {
         yield* Effect.promise(() => fs.mkdir(target))
         const fsys = yield* FSUtil.Service
         const approved = yield* SearchTarget.inspect(fsys, target)
+        expect(typeof approved.dev).toBe("bigint")
+        expect(typeof approved.ino).toBe("bigint")
+        expect(approved.ino).not.toBe(0n)
+        expect(approved.ino).not.toBe(0xffff_ffff_ffff_ffffn)
         yield* Effect.promise(() => fs.rename(target, moved))
         yield* Effect.promise(() => fs.mkdir(target))
         yield* Effect.promise(() => fs.writeFile(path.join(target, "secret.txt"), "secret"))

@@ -2,6 +2,8 @@ export * as FileSystem from "./filesystem"
 
 import { makeLocationNode } from "./effect/app-node"
 import path from "path"
+import { fstat, type BigIntStats } from "node:fs" // kilocode_change
+import { promisify } from "node:util" // kilocode_change
 import { Context, Effect, Layer, Option, Schema } from "effect" // kilocode_change
 import { FSUtil } from "./fs-util"
 import { Location } from "./location"
@@ -51,6 +53,8 @@ export class GrepInput extends Schema.Class<GrepInput>("FileSystem.GrepInput")({
 
 export const Event = FileSystem.Event
 
+const fstatBigint = promisify(fstat) as (fd: number, options: { bigint: true }) => Promise<BigIntStats> // kilocode_change
+
 export interface Interface {
   readonly read: (input: ReadInput) => Effect.Effect<{ readonly content: Uint8Array; readonly mime: string }>
   readonly list: (input?: ListInput) => Effect.Effect<Entry[]>
@@ -89,10 +93,12 @@ const baseLayer = Layer.effect(
           Effect.gen(function* () {
             const file = yield* fs.open(target.real, { flag: "r" }).pipe(Effect.orDie)
             const info = yield* file.stat.pipe(Effect.orDie)
+            const identity = yield* Effect.tryPromise(() => fstatBigint(file.fd, { bigint: true })).pipe(Effect.orDie)
             if (
               info.type !== "File" ||
-              info.dev !== target.target.dev ||
-              Option.getOrUndefined(info.ino) !== target.target.ino
+              !identity.isFile() ||
+              identity.dev !== target.target.dev ||
+              identity.ino !== target.target.ino
             )
               return yield* Effect.die(new Error("Path changed during read"))
             const chunks: Uint8Array[] = []

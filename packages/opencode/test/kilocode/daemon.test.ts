@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test"
 import path from "path"
+import { readdir } from "fs/promises"
 import { Daemon } from "../../src/kilocode/daemon/daemon"
 import { DaemonClient } from "../../src/kilocode/daemon/client"
 import { tmpdir } from "../fixture/fixture"
@@ -313,7 +314,7 @@ describe("daemon manager", () => {
   }, 45_000)
 
   test.skipIf(process.platform === "win32")(
-    "stops a foreground daemon on SIGINT",
+    "stops a foreground daemon when the signal is repeated during shutdown",
     async () => {
       await using tmp = await tmpdir()
       const env = dirs(tmp.path)
@@ -335,9 +336,19 @@ describe("daemon manager", () => {
         expect(state.running).toBe(true)
         expect(proc.exitCode).toBeNull()
 
-        proc.kill("SIGINT")
+        // Under systemd and the npm launcher the signal arrives twice. Repeat it while the stop holds the lock.
+        const locks = path.join(tmp.path, "state", "locks")
+        proc.kill("SIGTERM")
+        await deadline(
+          (async () => {
+            while ((await readdir(locks)).length === 0) await Bun.sleep(5)
+          })(),
+          5_000,
+        )
+        proc.kill("SIGTERM")
         expect(await deadline(proc.exited, 10_000)).toBe(0)
         expect((await Daemon.status()).running).toBe(false)
+        expect(await readdir(locks)).toEqual([])
         expect(await stdout.text).toContain("kilo daemon started")
         await stderr
       } finally {

@@ -15,6 +15,8 @@ import { serverUrls } from "@/kilocode/cli/server-urls"
 export namespace Daemon {
   const username = "kilo"
   const lock = "kilocode-daemon"
+  // Wait longer than a lock takes to go stale, so an owner that was killed does not fail the next call.
+  const timing = { timeoutMs: 45_000, staleMs: 30_000 }
   export const PortRange = { start: 4097, end: 4116 } as const
 
   export const Network = z.object({
@@ -230,7 +232,7 @@ export namespace Daemon {
         const next = await status()
         return { result: { ...next, started: true, reused: false, state }, restarted }
       },
-      { dir: path.join(root(), "locks"), timeoutMs: 15_000, staleMs: 30_000 },
+      { dir: path.join(root(), "locks"), ...timing },
     )
   }
 
@@ -255,7 +257,7 @@ export namespace Daemon {
         await clear()
         return { ...current, running: false, stale: false, stopped: true }
       },
-      { dir: path.join(root(), "locks"), timeoutMs: 15_000, staleMs: 30_000 },
+      { dir: path.join(root(), "locks"), ...timing },
     )
   }
 
@@ -268,7 +270,9 @@ export namespace Daemon {
       interrupt.abort()
       done.resolve("signal")
     }
-    for (const signal of signals) process.once(signal, quit)
+    // Stay subscribed until shutdown finishes. systemd signals every process in a service and the npm
+    // launcher forwards the same signal, so it arrives twice, and an unhandled repeat kills us holding the lock.
+    for (const signal of signals) process.on(signal, quit)
 
     try {
       const expected = await start(interrupt.signal)

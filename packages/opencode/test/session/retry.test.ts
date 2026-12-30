@@ -366,7 +366,7 @@ describe("session.message-v2.fromError", () => {
             new ReadableStream({
               async pull(controller) {
                 controller.enqueue("Hello,")
-                await sleep(10000)
+                await sleep(20000) // kilocode_change - outlast idleTimeout, which Bun 1.5 applies after 12s here
                 controller.enqueue(" World!")
                 controller.close()
               },

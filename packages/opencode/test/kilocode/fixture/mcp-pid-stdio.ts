@@ -8,7 +8,8 @@ if (!file) throw new Error("MCP_PID_FILE is required")
 
 if (process.argv.includes("--hang")) {
   await Bun.write(file, String(process.pid))
-  await new Promise(() => {})
+  // Bun 1.5 exits when only an unsettled await is left, so keep a timer running.
+  await new Promise(() => setInterval(() => {}, 1000))
 }
 
 const server = new Server(

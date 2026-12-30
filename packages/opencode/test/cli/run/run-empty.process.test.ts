@@ -14,7 +14,7 @@ describe("opencode run with an empty model completion (non-interactive subproces
     ({ llm, opencode }) =>
       Effect.gen(function* () {
         yield* llm.push(reply().stop())
-        const result = yield* opencode.run("say hi", { timeoutMs: 30_000 })
+        const result = yield* opencode.run("say hi", { timeoutMs: 90_000 })
         opencode.expectExit(result, 1)
         expect(result.stderr).toContain("run ended without an assistant message")
         expect(result.stdout).toBe("")
@@ -27,7 +27,7 @@ describe("opencode run with an empty model completion (non-interactive subproces
     ({ llm, opencode }) =>
       Effect.gen(function* () {
         yield* llm.push(reply().stop())
-        const result = yield* opencode.run("say hi", { format: "json", timeoutMs: 30_000 })
+        const result = yield* opencode.run("say hi", { format: "json", timeoutMs: 90_000 })
         opencode.expectExit(result, 1)
         expect(result.stderr).toContain("run ended without an assistant message")
         const events = opencode.parseJsonEvents(result.stdout)
@@ -38,7 +38,7 @@ describe("opencode run with an empty model completion (non-interactive subproces
           error: "run ended without an assistant message; the model returned no output",
         })
       }),
-    60_000,
+    120_000,
   )
 
   // The prompt request itself can fail before the model ever runs (here: an
@@ -69,7 +69,7 @@ describe("opencode run with an empty model completion (non-interactive subproces
         expect(result.stderr).toContain("could not be decoded as a valid image")
         expect(result.stderr).not.toContain("run ended without an assistant message")
       }),
-    60_000,
+    120_000,
   )
 
   cliIt.live(

@@ -35,6 +35,14 @@ const bare = z.looseObject({
   message: z.string(),
 })
 
+// Provider proxy failures commonly use this envelope outside the standard
+// `{ type: "error" }` shape. Preserve it as a structured provider error.
+const upstream = z.looseObject({
+  type: z.literal("upstream_error"),
+  code: z.union([z.string(), z.number()]).nullish(),
+  message: z.string().nullish(),
+})
+
 /**
  * Normalize provider stream error frames that arrive without the
  * `{ type: "error" }` envelope expected by ProviderError.parseStreamError.
@@ -42,6 +50,8 @@ const bare = z.looseObject({
 export function frame(body: unknown): Frame {
   const failed = terminal.safeParse(body)
   if (failed.success) return { type: "error", error: failed.data.response.error }
+  const proxied = upstream.safeParse(body)
+  if (proxied.success) return { ...proxied.data, type: "error", error: proxied.data }
   const wrapped = wrapper.safeParse(body)
   if (wrapped.success) return { ...wrapped.data, type: "error" }
   const direct = bare.safeParse(body)
@@ -50,7 +60,8 @@ export function frame(body: unknown): Frame {
   return { ...body, error: isRecord(body.error) ? body.error : undefined }
 }
 
-const RETRYABLE = /rate.?limit|too.?many.?requests|rate increased too quickly|exhausted|overload|server|unavailable|timeout/i
+const RETRYABLE =
+  /rate.?limit|too.?many.?requests|rate increased too quickly|exhausted|overload|server|unavailable|timeout|provider_request_failed/i
 // Keep free-form message matching narrow: Session.retryable only applied
 // rate-limit phrases to prose; the wider pattern above is for structured
 // code/type fields only
@@ -60,7 +71,7 @@ const RETRYABLE_TEXT =
 // Must stay at least as permissive as the Session.retryable heuristics that
 // applied when these frames still surfaced as NamedError.Unknown, or
 // previously-retried provider errors silently become terminal
-function retryable(error: Frame["error"], message: string) {
+export function isRetryable(error: Frame["error"], message: string) {
   const code = error?.code
   const numeric = typeof code === "number" ? code : typeof code === "string" && code.trim() !== "" ? Number(code) : NaN
   if (!Number.isNaN(numeric)) {
@@ -82,7 +93,7 @@ function retryable(error: Frame["error"], message: string) {
 export function fallback(body: Frame, responseBody: string) {
   const message = body.error?.message
   if (typeof message !== "string" || !message.trim()) return
-  return { type: "api_error" as const, message, isRetryable: retryable(body.error, message), responseBody }
+  return { type: "api_error" as const, message, isRetryable: isRetryable(body.error, message), responseBody }
 }
 
 const AUTH_ERROR =

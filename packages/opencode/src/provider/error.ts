@@ -189,6 +189,11 @@ export type ParsedAPICallError =
 export function parseAPICallError(input: { providerID: ProviderV2.ID; error: APICallError }): ParsedAPICallError {
   const m = message(input.providerID, input.error)
   const body = json(input.error.responseBody)
+  // kilocode_change start - preserve retryable gateway failures from structured response bodies
+  const payload = body ?? json(input.error.message)
+  const frame = KiloError.frame(payload)
+  const retry = KiloError.isRetryable(frame.error, m)
+  // kilocode_change end
   if (isContextOverflow(m) || input.error.statusCode === 413 || body?.error?.code === "context_length_exceeded") {
     return {
       type: "context_overflow",
@@ -202,7 +207,7 @@ export function parseAPICallError(input: { providerID: ProviderV2.ID; error: API
     type: "api_error",
     message: m,
     statusCode: input.error.statusCode,
-    isRetryable: input.providerID.startsWith("openai") ? isOpenAiErrorRetryable(input.error) : input.error.isRetryable,
+    isRetryable: (input.providerID.startsWith("openai") ? isOpenAiErrorRetryable(input.error) : input.error.isRetryable) || retry, // kilocode_change
     responseHeaders: input.error.responseHeaders,
     responseBody: input.error.responseBody,
     metadata,

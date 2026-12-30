@@ -55,7 +55,7 @@ async function readStdin(signal: AbortSignal): Promise<string | undefined> {
   for (;;) {
     const next = await Promise.race([reader.read(), aborted])
     if (next === undefined) {
-      await reader.cancel()
+      void reader.cancel().catch(() => undefined)
       return undefined
     }
     if (next.done) return parts.join("") + decoder.decode()

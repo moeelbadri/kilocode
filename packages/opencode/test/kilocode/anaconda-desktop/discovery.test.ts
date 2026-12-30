@@ -14,6 +14,22 @@ const it = testEffect(Layer.empty)
 const managementKey = "fixture-management-key"
 const inferenceKey = "fixture-inference-key"
 
+function platformInfo(home: string): DesktopPlatform.Info {
+  const platform = process.platform === "win32" ? "win32" : "linux"
+  return {
+    platform,
+    arch: "x64",
+    home,
+    env:
+      platform === "win32"
+        ? {
+            APPDATA: path.join(home, "AppData", "Roaming"),
+            LOCALAPPDATA: path.join(home, "AppData", "Local"),
+          }
+        : { PATH: path.join(home, "bin") },
+  }
+}
+
 interface Settings {
   readonly installed?: boolean
   readonly config?: unknown
@@ -132,11 +148,12 @@ function fixture(settings: Settings = {}) {
       ).pipe(
         Effect.tap((value) =>
           Effect.promise(async () => {
-            const dir = path.join(value.home, ".local", "share", "anaconda-desktop")
-            const bin = path.join(value.home, "bin")
+            const info = platformInfo(value.home)
+            const dir = DesktopPlatform.directory(info)!
+            const install = DesktopPlatform.candidates(info)[0]!
             await mkdir(dir, { recursive: true })
-            await mkdir(bin, { recursive: true })
-            if (settings.installed !== false) await writeFile(path.join(bin, "anaconda-desktop"), "fixture")
+            if (settings.installed !== false) await mkdir(path.dirname(install), { recursive: true })
+            if (settings.installed !== false) await writeFile(install, "fixture")
             await writeFile(
               path.join(dir, CONFIG_FILE),
               JSON.stringify(
@@ -156,12 +173,7 @@ function fixture(settings: Settings = {}) {
           }),
         ),
         Effect.map((value) => {
-          const info: DesktopPlatform.Info = {
-            platform: "linux",
-            arch: "x64",
-            home: value.home,
-            env: { PATH: path.join(value.home, "bin") },
-          }
+          const info = platformInfo(value.home)
           const platform = DesktopPlatform.makeLayer(info).pipe(Layer.provide(FSUtil.defaultLayer))
           const layer = Discovery.makeLayer({ timeout: "100 millis" }).pipe(
             Layer.provide(platform),

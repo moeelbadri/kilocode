@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { APICallError } from "ai"
 import { MessageV2 } from "@/session/message-v2"
+import { SessionRetry } from "@/session/retry"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { ManagedInferenceError } from "@/kilocode/provider/managed-inference"
 
@@ -89,6 +90,31 @@ describe("provider stream errors", () => {
     if (!MessageV2.APIError.isInstance(result)) throw new Error("expected APIError")
     expect(result.data.message).toBe(body.error.message)
     expect(result.data.isRetryable).toBe(true)
+  })
+})
+
+describe("provider request errors", () => {
+  test("retries structured upstream failures from an API response body", () => {
+    const payload = {
+      message: "Provider request failed. Please contact support with request ID: request-123",
+      type: "upstream_error",
+      param: "",
+      code: "provider_request_failed",
+    }
+    const error = new APICallError({
+      message: payload.message,
+      url: "https://api.example.test/v1/chat/completions",
+      requestBodyValues: {},
+      responseHeaders: { "content-type": "application/json" },
+      responseBody: JSON.stringify(payload),
+      isRetryable: false,
+    })
+    const result = MessageV2.fromError(error, { providerID: ProviderV2.ID.make("anthropic") })
+
+    expect(MessageV2.APIError.isInstance(result)).toBe(true)
+    if (!MessageV2.APIError.isInstance(result)) throw new Error("expected APIError")
+    expect(result.data.isRetryable).toBe(true)
+    expect(SessionRetry.retryable(result)).toEqual({ message: result.data.message })
   })
 })
 
@@ -249,6 +275,21 @@ describe("responses api terminal frames", () => {
 
     expect(MessageV2.APIError.isInstance(result)).toBe(true)
     if (!MessageV2.APIError.isInstance(result)) throw new Error("expected APIError")
+    expect(result.data.isRetryable).toBe(true)
+  })
+
+  test("retries structured upstream provider failures", () => {
+    const payload = {
+      message: "Provider request failed. Please contact support with request ID: request-123",
+      type: "upstream_error",
+      param: "",
+      code: "provider_request_failed",
+    }
+    const result = MessageV2.fromError(payload, { providerID: ProviderV2.ID.make("openai") })
+
+    expect(MessageV2.APIError.isInstance(result)).toBe(true)
+    if (!MessageV2.APIError.isInstance(result)) throw new Error("expected APIError")
+    expect(result.data.message).toBe(payload.message)
     expect(result.data.isRetryable).toBe(true)
   })
 

@@ -167,7 +167,7 @@ export class CodeIndexServiceFactory {
     }
     if (provider === "voyage") {
       if (!config.voyageOptions?.apiKey) throw new Error("Voyage API key is required for embedding.")
-      return new VoyageEmbedder(config.voyageOptions.apiKey, config.modelId)
+      return new VoyageEmbedder(config.voyageOptions.apiKey, config.modelId, config.modelDimension)
     }
 
     throw new Error(`Unsupported embedder provider: ${provider}`)

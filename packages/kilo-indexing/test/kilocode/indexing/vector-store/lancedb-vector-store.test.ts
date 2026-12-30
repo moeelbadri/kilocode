@@ -73,6 +73,7 @@ import { LanceDBVectorStore } from "../../../../src/indexing/vector-store/lanced
 
 const workspacePath = path.join("mock", "workspace")
 const vectorSize = 768
+const queryVector = new Array(vectorSize).fill(1)
 const dbDirectory = path.join("mock", "db")
 let store: LanceDBVectorStore
 
@@ -247,6 +248,22 @@ describe("LocalVectorStore", () => {
       const result = await store.initialize()
       expect(result).toBe(true)
       expect(mockDb.dropTable).toHaveBeenCalled()
+    })
+
+    test("recreates a table when its physical vector column dimension differs from metadata", async () => {
+      mockDb.tableNames.mockResolvedValue(["vector", "metadata"])
+      mockDb.openTable.mockResolvedValue({
+        ...mockTable,
+        schema: async () => ({ fields: [{ name: "vector", type: { listSize: vectorSize + 1 } }] }),
+      } as any)
+      store["_getStoredVectorSize"] = mock().mockResolvedValue(vectorSize)
+      store["_getMetadataValue"] = mock().mockResolvedValue("2")
+      mockDb.dropTable.mockResolvedValue(undefined)
+      mockDb.createTable.mockResolvedValue(mockTable)
+
+      expect(await store.initialize()).toBe(true)
+      expect(mockDb.dropTable).toHaveBeenCalledWith("vector")
+      expect(mockDb.dropTable).toHaveBeenCalledWith("metadata")
     })
 
     test("should not recreate if vector size and schema match", async () => {
@@ -548,7 +565,7 @@ describe("LocalVectorStore", () => {
           { id: "2", _distance: 0.2, filePath: "a", fileHash: "hash-a", codeChunk: "c", startLine: 3, endLine: 4 },
         ]),
       })
-      const results = await store.search([1, 2, 3], "a", 0.7, 1)
+      const results = await store.search(queryVector, "a", 0.7, 1)
       expect(results.length).toBe(1)
       const first = results[0]
       expect(first).toBeDefined()
@@ -572,7 +589,7 @@ describe("LocalVectorStore", () => {
           { id: "2", _distance: 0.2, filePath: "a", fileHash: "hash-a", codeChunk: "c", startLine: 3, endLine: 4 },
         ]),
       })
-      const results = await store.search([1, 2, 3], "a", 0.1, 2)
+      const results = await store.search(queryVector, "a", 0.1, 2)
       expect(results.length).toBe(1)
       const first = results[0]
       expect(first).toBeDefined()
@@ -583,7 +600,7 @@ describe("LocalVectorStore", () => {
 
     test("should throw error on search failure", async () => {
       mockTable.search.mockRejectedValue(new Error("fail"))
-      await expect(store.search([1, 2, 3])).rejects.toThrow()
+      await expect(store.search(queryVector)).rejects.toThrow()
     })
   })
 
@@ -833,7 +850,7 @@ describe("LocalVectorStore", () => {
         toArray: mock().mockResolvedValue([]),
       })
 
-      await store.search([1, 2, 3], maliciousPrefix)
+      await store.search(queryVector, maliciousPrefix)
 
       // Verify proper escaping in the where clause
       expect(whereSpy).toHaveBeenCalledWith("`filePath` LIKE 'src'' OR ''1''=''1%'")
@@ -850,7 +867,7 @@ describe("LocalVectorStore", () => {
         toArray: mock().mockResolvedValue([]),
       })
 
-      await store.search([1, 2, 3], maliciousPrefix)
+      await store.search(queryVector, maliciousPrefix)
 
       expect(whereSpy).toHaveBeenCalledWith("`filePath` LIKE '50\\%\\_test%'")
     })
@@ -866,7 +883,7 @@ describe("LocalVectorStore", () => {
         toArray: mock().mockResolvedValue([]),
       })
 
-      await store.search([1, 2, 3], windowsPrefix)
+      await store.search(queryVector, windowsPrefix)
 
       // Backslashes should be escaped in LIKE patterns
       expect(whereSpy).toHaveBeenCalledWith("`filePath` LIKE 'C:\\\\Users\\\\test%'")

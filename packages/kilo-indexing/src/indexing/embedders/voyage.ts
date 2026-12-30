@@ -48,19 +48,22 @@ export class VoyageEmbedder implements IEmbedder {
   private static readonly DEFAULT_MODEL = "voyage-code-3"
   private readonly apiKey: string
   private readonly modelId: string
+  private readonly dimension?: number
 
   /**
    * Creates a new Voyage AI embedder
    * @param apiKey The Voyage AI API key for authentication
    * @param modelId The model ID to use (defaults to voyage-code-3)
+   * @param dimension Optional output dimension supported by the selected model
    */
-  constructor(apiKey: string, modelId?: string) {
+  constructor(apiKey: string, modelId?: string, dimension?: number) {
     if (!apiKey) {
       throw new Error("API key is required for Voyage embedder")
     }
 
     this.apiKey = apiKey
     this.modelId = modelId || VoyageEmbedder.DEFAULT_MODEL
+    this.dimension = dimension
   }
 
   /**
@@ -106,6 +109,7 @@ export class VoyageEmbedder implements IEmbedder {
             input: batchTexts,
             model: model,
             input_type: "document", // For indexing, we use "document" type
+            ...(this.dimension ? { output_dimension: this.dimension } : {}),
           }),
         })
 
@@ -172,6 +176,7 @@ export class VoyageEmbedder implements IEmbedder {
           body: JSON.stringify({
             input: ["test"],
             model: this.modelId,
+            ...(this.dimension ? { output_dimension: this.dimension } : {}),
           }),
           signal: ctl.signal,
         }).finally(() => clearTimeout(timer))

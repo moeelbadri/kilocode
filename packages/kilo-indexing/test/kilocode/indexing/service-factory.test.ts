@@ -324,6 +324,49 @@ describe("CodeIndexServiceFactory", () => {
     expect(store.vectorSize).toBe(1024)
   })
 
+  test("uses the 1024-dimensional Voyage code-4 profile by default", () => {
+    const factory = createFactory({
+      embedderProvider: "voyage",
+      openAiKey: undefined,
+      voyageApiKey: "voyage-test",
+      modelId: "voyage-code-4",
+      vectorStoreProvider: "lancedb",
+    })
+
+    const store = factory.createVectorStore() as unknown as { vectorSize: number }
+
+    expect(store.vectorSize).toBe(1024)
+  })
+
+  test("passes the configured Voyage output dimension to its API requests", async () => {
+    const factory = createFactory({
+      embedderProvider: "voyage",
+      openAiKey: undefined,
+      voyageApiKey: "voyage-test",
+      modelId: "voyage-code-4",
+      modelDimension: 1024,
+    })
+    const previousFetch = globalThis.fetch
+    const requests: RequestInit[] = []
+    globalThis.fetch = mock(async (_url: string | URL | Request, init?: RequestInit) => {
+      requests.push(init ?? {})
+      return Response.json({
+        data: [{ embedding: Array.from({ length: 1024 }, () => 0.1), index: 0 }],
+        model: "voyage-code-4",
+      })
+    }) as unknown as typeof fetch
+
+    try {
+      await factory.createEmbedder().createEmbeddings(["hello"])
+      expect(JSON.parse(String(requests[0]?.body))).toMatchObject({
+        model: "voyage-code-4",
+        output_dimension: 1024,
+      })
+    } finally {
+      globalThis.fetch = previousFetch
+    }
+  })
+
   test("creates Kilo embedder with Cloud-provided model", async () => {
     const factory = createFactory({
       embedderProvider: "kilo",

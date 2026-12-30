@@ -273,6 +273,21 @@ export class LanceDBVectorStore implements IVectorStore {
     )
   }
 
+  private async _getTableVectorSize(table: Table): Promise<number | null> {
+    const schema = (table as unknown as { schema?: () => Promise<unknown> }).schema
+    if (typeof schema !== "function") return null
+
+    const value = (await schema.call(table)) as {
+      fields?: Array<{
+        name?: unknown
+        type?: { listSize?: unknown }
+      }>
+    }
+    const field = value.fields?.find((item) => item.name === "vector")
+    const size = field?.type?.listSize
+    return this._parseNumber(size) ?? null
+  }
+
   async openExisting(): Promise<void> {
     if (!fs.existsSync(this.dbPath)) throw new Error("Baseline LanceDB store does not exist")
 
@@ -291,7 +306,14 @@ export class LanceDBVectorStore implements IVectorStore {
     if (String(schema) !== SCHEMA) throw new Error("Baseline LanceDB index schema does not match the worktree")
     const complete = await this._getMetadataValue(db, KEY.complete)
     if (String(complete) !== "true") throw new Error("Baseline LanceDB index is not complete")
-    this.table = await native(this.dbPath, () => db.openTable(this.vectorTableName))
+    const table = await native(this.dbPath, () => db.openTable(this.vectorTableName))
+    const tableVectorSize = await this._getTableVectorSize(table)
+    if (tableVectorSize !== null && tableVectorSize !== this.vectorSize) {
+      throw new Error(
+        `Baseline LanceDB vector dimension does not match the worktree (${tableVectorSize} != ${this.vectorSize})`,
+      )
+    }
+    this.table = table
   }
 
   async initialize(): Promise<boolean> {
@@ -322,8 +344,13 @@ export class LanceDBVectorStore implements IVectorStore {
       const storedVectorSize = metadataTableExists ? await this._getStoredVectorSize(db) : null
       const storedSchema = metadataTableExists ? await this._getMetadataValue(db, KEY.schema) : undefined
       const pointCount = await this.table.countRows()
+      const tableVectorSize = await this._getTableVectorSize(this.table)
 
       if (String(storedSchema) !== SCHEMA || storedVectorSize === null || storedVectorSize !== this.vectorSize) {
+        needsRecreation = true
+      }
+
+      if (tableVectorSize !== null && tableVectorSize !== this.vectorSize) {
         needsRecreation = true
       }
 
@@ -455,6 +482,18 @@ export class LanceDBVectorStore implements IVectorStore {
   ): Promise<VectorStoreSearchResult[]> {
     try {
       const table = await this.getTable()
+      const tableVectorSize = await this._getTableVectorSize(table)
+      if (tableVectorSize !== null && tableVectorSize !== this.vectorSize) {
+        throw new Error(
+          `LanceDB table vector dimension ${tableVectorSize} does not match configured dimension ${this.vectorSize}`,
+        )
+      }
+      if (queryVector.length !== this.vectorSize) {
+        throw new Error(
+          `LanceDB query vector dimension ${queryVector.length} does not match configured dimension ${this.vectorSize}`,
+        )
+      }
+
       const actualMinScore = minScore ?? DEFAULT_SEARCH_MIN_SCORE
       const actualMaxResults = maxResults ?? DEFAULT_MAX_SEARCH_RESULTS
 

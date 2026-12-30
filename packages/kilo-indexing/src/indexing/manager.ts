@@ -20,6 +20,13 @@ const BASELINE_CHECK_INTERVAL = 1_000
 const BASELINE_SIGNATURE_INTERVAL = 30_000
 const BASELINE_PENDING = "Waiting for the primary worktree index to become available."
 
+function isVectorDimensionMismatch(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : String(error)
+  return /table vector dimension \d+ does not match configured dimension \d+/i.test(
+    message,
+  )
+}
+
 type Baseline = {
   store?: IVectorStore
   signature: string
@@ -55,6 +62,7 @@ export class CodeIndexManager {
   private _retryAttempt = 0
   private _retryMaxAttempts = MAX_MANAGER_RECOVERY_ATTEMPTS
   private _retryInitialDelayMs = INITIAL_MANAGER_RECOVERY_DELAY_MS
+  private _dimensionRecovery: Promise<void> | undefined
   private _disposed = false
 
   constructor(
@@ -463,6 +471,19 @@ export class CodeIndexManager {
     await this._cacheManager!.clearCacheFile()
   }
 
+  private async recoverFromDimensionMismatch(): Promise<void> {
+    if (this._dimensionRecovery) return this._dimensionRecovery
+    const task = (async () => {
+      await this.clearIndexData()
+      this.clearErrorState()
+      await this.startIndexing()
+    })().finally(() => {
+      if (this._dimensionRecovery === task) this._dimensionRecovery = undefined
+    })
+    this._dimensionRecovery = task
+    return task
+  }
+
   public clearErrorState(): void {
     this._stateManager.setSystemState("Standby", "")
   }
@@ -477,7 +498,18 @@ export class CodeIndexManager {
     await this.refreshBaseline()
     if (this.waiting()) return []
     this.assertInitialized()
-    return this._searchService!.searchIndex(query, directoryPrefix)
+    try {
+      return await this._searchService!.searchIndex(query, directoryPrefix)
+    } catch (error) {
+      if (!isVectorDimensionMismatch(error)) throw error
+
+      log.warn("vector dimension mismatch during search; rebuilding the code index", {
+        workspacePath: this.workspacePath,
+        error,
+      })
+      await this.recoverFromDimensionMismatch()
+      return this._searchService!.searchIndex(query, directoryPrefix)
+    }
   }
 
   private async refreshBaseline(): Promise<void> {

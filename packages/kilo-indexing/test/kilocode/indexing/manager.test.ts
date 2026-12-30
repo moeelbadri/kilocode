@@ -593,4 +593,48 @@ describe("CodeIndexManager", () => {
     await new Promise((resolve) => setTimeout(resolve, 0))
     expect(calls).toBe(2)
   })
+
+  test("clears and reindexes after a physical vector dimension mismatch", async () => {
+    const mgr = new CodeIndexManager("/tmp/ws", "/tmp/cache")
+    const data = createData(mgr) as Data & {
+      _orchestrator: {
+        state: string
+        stopWatcher(): void
+        clearIndexData(): Promise<void>
+        startIndexing(trigger: IndexingTelemetryTrigger): Promise<void>
+      }
+      _searchService: { searchIndex(): Promise<string[]> }
+      _cacheManager: { clearCacheFile(): Promise<void> }
+    }
+    let searches = 0
+    let clears = 0
+    let starts = 0
+    data._cacheManager = { async clearCacheFile() {} }
+    data._orchestrator = {
+      state: "Indexed",
+      stopWatcher() {},
+      async clearIndexData() {
+        clears += 1
+        this.state = "Standby"
+        data._stateManager.setSystemState("Standby", "cleared")
+      },
+      async startIndexing() {
+        starts += 1
+        this.state = "Indexed"
+        data._stateManager.setSystemState("Indexed", "rebuilt")
+      },
+    }
+    data._searchService = {
+      async searchIndex() {
+        searches += 1
+        if (searches === 1) {
+          throw new Error("LanceDB table vector dimension 2048 does not match configured dimension 1024")
+        }
+        return ["result"]
+      },
+    }
+
+    await expect(mgr.searchIndex("query")).resolves.toEqual(["result"])
+    expect({ searches, clears, starts }).toEqual({ searches: 2, clears: 1, starts: 1 })
+  })
 })

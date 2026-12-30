@@ -37,6 +37,7 @@ const profiles: Record<string, Record<string, ModelProfile>> = {
   },
   voyage: {
     "voyage-code-3": { dimension: 1024, scoreThreshold: 0.35 },
+    "voyage-code-4": { dimension: 1024, scoreThreshold: 0.35 },
     "voyage-3": { dimension: 1024, scoreThreshold: 0.35 },
     "voyage-3-lite": { dimension: 512, scoreThreshold: 0.35 },
   },

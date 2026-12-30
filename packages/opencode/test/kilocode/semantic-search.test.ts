@@ -55,7 +55,7 @@ describe("tool.semantic_search", () => {
 
   test("throws when query is empty", async () => {
     const tool = await initTool()
-    expect(rt.runPromise(tool.execute({ query: "" }, baseCtx))).rejects.toThrow("query is required")
+    await expect(rt.runPromise(tool.execute({ query: "" }, baseCtx))).rejects.toThrow("query is required")
   })
 
   test("asks permission and forwards normalized relative path to indexing search", async () => {
@@ -199,7 +199,7 @@ describe("tool.semantic_search", () => {
 
         try {
           const tool = await initTool()
-          expect(rt.runPromise(tool.execute({ query: "auth", path: "../outside" }, baseCtx))).rejects.toThrow(
+          await expect(rt.runPromise(tool.execute({ query: "auth", path: "../outside" }, baseCtx))).rejects.toThrow(
             "path must be within the current workspace: ../outside",
           )
           expect(search).not.toHaveBeenCalled()

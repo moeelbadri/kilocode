@@ -20,6 +20,6 @@ describe("generateQRCode", () => {
   })
 
   it("throws on empty string", async () => {
-    expect(generateQRCode("")).rejects.toThrow()
+    await expect(generateQRCode("")).rejects.toThrow()
   })
 })

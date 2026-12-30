@@ -77,7 +77,7 @@ test("first-run dialog matching catches JetBrains agreements but not the project
 
 test("the Docker image pins the tested IDE, Steroid and Bun inputs", () => {
   const dockerfile = readFileSync(join(import.meta.dir, "Dockerfile"), "utf8")
-  expect(dockerfile).toContain("FROM oven/bun:1.4.4 AS bun")
+  expect(dockerfile).toContain("FROM oven/bun:1.5.0 AS bun")
   expect(dockerfile).toContain("IDEA_VERSION=2026.1")
   expect(dockerfile).toContain("IDEA_SHA_ARM64=c235f664c35c20422c3ab28c850b86ea4ab7a05d9df9c027581a3a8c98be401b")
   expect(dockerfile).toContain("IDEA_SHA_X64=f57d3dba9970c774cf377583629aea540418e677ec6365570e76dea9cb2f3f9b")

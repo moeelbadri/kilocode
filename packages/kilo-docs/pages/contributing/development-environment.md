@@ -16,7 +16,7 @@ This document will help you set up your development environment and understand h
 Before you begin, make sure you have the following installed:
 
 1. **Git** - For version control
-2. **Bun `1.4.4`** - The exact official npm package is required for installing dependencies and running scripts
+2. **Bun `1.5.0`** - The exact official npm package is required for installing dependencies and running scripts
 3. **Visual Studio Code** - Our recommended IDE for development
 4. **Java 21** - Required only when running JetBrains plugin checks or repo-level checks that include `@kilocode/kilo-jetbrains`
 
@@ -40,12 +40,12 @@ Before you begin, make sure you have the following installed:
    Use Node.js 24.22.1 or newer with npm from a trusted source:
 
    ```bash
-   npm install --global bun@1.4.4
+   npm install --global bun@1.5.0
    bun --version
    bun --print "Bun.revision"
    ```
 
-   The expected `Bun.revision` is `38afee6c84fcf48c0edb2466aa4b27d287a59c30`. The CLI build rejects other revisions. The root `package.json` pins the npm package version, and `script/kilocode/bun.json` records the exact revision and target artifact checksums.
+   The expected `Bun.revision` is `9749a871ac9f4fec0bc51eea60116890314e5e37`. The CLI build rejects other revisions. The root `package.json` pins the npm package version, and `script/kilocode/bun.json` records the exact revision and target artifact checksums.
 
 3. **Install dependencies**:
 

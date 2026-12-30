@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-FROM oven/bun:1.4.4-slim
+FROM oven/bun:1.5.0-slim
 
 ARG TARGETARCH
 ARG VSCODE_VERSION=1.151.1

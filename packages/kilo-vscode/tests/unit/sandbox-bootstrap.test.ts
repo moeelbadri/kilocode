@@ -58,7 +58,7 @@ describe("ensureSandbox", () => {
     const unavailable = { ...state(false, false), reason: "Sandbox backend unavailable" }
     const ctx = setup([unavailable])
 
-    expect(ensureSandbox(ctx.client, "session-1", "/repo", true)).rejects.toThrow("Sandbox backend unavailable")
+    await expect(ensureSandbox(ctx.client, "session-1", "/repo", true)).rejects.toThrow("Sandbox backend unavailable")
     expect(ctx.calls).toEqual(["GET /session/session-1/sandbox"])
   })
 
@@ -74,7 +74,7 @@ describe("ensureSandbox", () => {
   test("rejects a toggle that does not reach the selected state", async () => {
     const ctx = setup([state(false), state(false)])
 
-    expect(ensureSandbox(ctx.client, "session-1", "/repo", true)).rejects.toThrow(
+    await expect(ensureSandbox(ctx.client, "session-1", "/repo", true)).rejects.toThrow(
       "Sandbox remained disabled after reconciliation",
     )
   })
@@ -82,7 +82,7 @@ describe("ensureSandbox", () => {
   test("rejects status returned for a different directory without toggling", async () => {
     const ctx = setup([state(false, true, "/other")])
 
-    expect(ensureSandbox(ctx.client, "session-1", "/repo", true)).rejects.toThrow(
+    await expect(ensureSandbox(ctx.client, "session-1", "/repo", true)).rejects.toThrow(
       "Sandbox status resolved a different directory",
     )
     expect(ctx.calls).toEqual(["GET /session/session-1/sandbox"])

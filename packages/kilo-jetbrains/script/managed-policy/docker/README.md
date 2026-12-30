@@ -11,7 +11,7 @@ This lab is standalone. It runs locally and in CI-like Linux/macOS Docker enviro
 
 | File | Purpose |
 |---|---|
-| `Dockerfile` | Debian 13 image with IntelliJ IDEA 2026.1, MCP Steroid 0.102.0, TigerVNC, Openbox, noVNC/websockify, scrot, xdotool, Bun 1.4.4, and the lab sources. |
+| `Dockerfile` | Debian 13 image with IntelliJ IDEA 2026.1, MCP Steroid 0.102.0, TigerVNC, Openbox, noVNC/websockify, scrot, xdotool, Bun 1.5.0, and the lab sources. |
 | `entrypoint.sh` | Container entrypoint that execs `bun /lab/lab.ts "$@"`. |
 | `consent.ts` | First-run consent helpers: window/action allowlist, declarative seed rendering, `/state/consent.json` validation/invalidation, and session propagation. |
 | `vnc.ts` | Shared loopback VNC port parsing and noVNC URL helper (`127.0.0.1:<port>/vnc.html`, default 6080) for the host wrapper and container logs. |
@@ -27,7 +27,7 @@ This lab is standalone. It runs locally and in CI-like Linux/macOS Docker enviro
 - IntelliJ IDEA 2026.1: arm64 sha256 `c235f664c35c20422c3ab28c850b86ea4ab7a05d9df9c027581a3a8c98be401b`,
   x64 sha256 `f57d3dba9970c774cf377583629aea540418e677ec6365570e76dea9cb2f3f9b` (verified during image build).
 - MCP Steroid 0.102.0: sha256 `e5d5b3330f8473fa015d8c18756e687d8ed7f72c6af42a8ccb1bc6706af63bd5`.
-- Bun 1.4.4 copied from `oven/bun:1.4.4`.
+- Bun 1.5.0 copied from `oven/bun:1.5.0`.
 - Kilo plugin ZIP: passed at install; unbundled pinned package is required (`cli.pinned=true`).
 - Core archive: resolved from the plugin's `kilo.properties` (`cli.version`) and verified against the
   packaged `kilo-cli-checksums.properties` for `linux-arm64` / `linux-x64`. The extracted binary is

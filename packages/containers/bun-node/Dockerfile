@@ -7,7 +7,7 @@ SHELL ["/bin/bash", "-lc"]
 
 # kilocode_change start
 ARG NODE_VERSION=24.22.1
-ARG BUN_VERSION=1.4.4
+ARG BUN_VERSION=1.5.0
 # kilocode_change end
 
 ENV BUN_INSTALL=/opt/bun

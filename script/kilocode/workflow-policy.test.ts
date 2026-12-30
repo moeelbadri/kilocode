@@ -36,6 +36,10 @@ const hosted: Record<string, string> = {
   "publish.yml:oidc-check": "ubuntu-24.04",
 }
 
+// This fork has no Blacksmith runners, so these workflows use GitHub-hosted ones.
+const forked = ["typecheck.yml", "test.yml", "test-jetbrains.yml"]
+const github = /^(ubuntu-24\.04(-arm)?|macos-15|windows-2025)$/
+
 function unitMatrixHosts(jobs: Record<string, Job>): string[] {
   const { outputs, steps } = jobs.changes
   if (outputs?.settings !== "${{ steps.matrix.outputs.settings }}") return []
@@ -73,11 +77,14 @@ test("active workflows use Blacksmith and avoid upstream checkout in jobs and lo
     }
   }
   const inspectRunner = (location: string, runner?: string) => {
+    if (forked.includes(location.split(":")[0]) && github.test(runner ?? "")) return
     if (typeof runner !== "string" || (!blacksmith.test(runner) && hosted[location] !== runner)) {
       violations.push(`${location} runs-on: ${JSON.stringify(runner)}`)
     }
   }
-  for (const file of readdirSync(workflows).filter((name) => yamlFile.test(name)).toSorted()) {
+  // build-windows-cli.yml exists only in this fork and follows no upstream runner rule.
+  const files = readdirSync(workflows).filter((name) => yamlFile.test(name) && name !== "build-windows-cli.yml")
+  for (const file of files.toSorted()) {
     const { jobs } = Bun.YAML.parse(readFileSync(new URL(file, workflows), "utf8")) as { jobs: Record<string, Job> }
     for (const [name, job] of Object.entries(jobs)) {
       const location = `${file}:${name}`

@@ -1,0 +1,73 @@
+# kilocode_change - new file
+# Publishes the prebuilt CLI that bin/kilo.js downloads. Linux and Windows go into one release, because the
+# download link always points at the latest one.
+name: release-fork-cli
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-bun
+
+      - uses: ./.github/actions/setup-linux-sandbox
+
+      - name: Build and package the x64 CLI
+        working-directory: packages/opencode
+        env:
+          KILO_CHANNEL: main
+        run: |
+          export KILO_VERSION="0.0.0-main-$(date -u +%Y%m%d%H%M)"
+          out="$RUNNER_TEMP/release"
+          mkdir -p "$out"
+          # Each build empties dist, so package one target before building the next.
+          for target in linux-x64 windows-x64; do
+            bun run script/build.ts --target="$target"
+            tar -czf "$out/kilo-$target.tar.gz" --owner=0 --group=0 --exclude='*.map' -C "dist/@kilocode/cli-$target/bin" .
+          done
+          (cd dist/@kilocode/cli-windows-x64/bin && zip -q -X -r "$out/kilo-windows-x64.zip" . -x '*.map')
+
+      - name: Publish GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: cli-${{ github.run_number }}
+        run: |
+          gh release create "$TAG" "$RUNNER_TEMP"/release/* \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Kilo CLI ($TAG)" \
+            --notes "Built from commit $GITHUB_SHA. Install with: bun add -g github:$GITHUB_REPOSITORY" \
+            --latest
+
+  verify:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, windows-2025]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # v4.3.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-bun
+        with:
+          install: "false"
+
+      - name: Install from the repository link and run kilo
+        shell: bash
+        run: |
+          bun add -g "github:$GITHUB_REPOSITORY#$GITHUB_SHA"
+          "$(bun pm bin -g)/kilo" --version

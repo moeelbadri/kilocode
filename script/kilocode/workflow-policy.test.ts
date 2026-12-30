@@ -82,8 +82,8 @@ test("active workflows use Blacksmith and avoid upstream checkout in jobs and lo
       violations.push(`${location} runs-on: ${JSON.stringify(runner)}`)
     }
   }
-  // build-windows-cli.yml exists only in this fork and follows no upstream runner rule.
-  const files = readdirSync(workflows).filter((name) => yamlFile.test(name) && name !== "build-windows-cli.yml")
+  // release-fork-cli.yml exists only in this fork and follows no upstream runner rule.
+  const files = readdirSync(workflows).filter((name) => yamlFile.test(name) && name !== "release-fork-cli.yml")
   for (const file of files.toSorted()) {
     const { jobs } = Bun.YAML.parse(readFileSync(new URL(file, workflows), "utf8")) as { jobs: Record<string, Job> }
     for (const [name, job] of Object.entries(jobs)) {

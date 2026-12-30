@@ -1,4 +1,5 @@
 import { runtimeModules as keymapRuntimeModules } from "@opentui/keymap/runtime-modules"
+import * as keymapSolid from "@opentui/keymap/solid" // kilocode_change
 import { ensureRuntimePluginSupport } from "@opentui/solid/runtime-plugin-support/configure"
 import {
   type TuiDispose,
@@ -44,7 +45,10 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { Effect } from "effect"
 import { createPluginRuntime, type PluginRuntime, type TuiPluginHost } from "@opencode-ai/tui/plugin/runtime"
 
-ensureRuntimePluginSupport({ additional: keymapRuntimeModules })
+// kilocode_change start - keymap/runtime-modules loads this one with an import() inside Bun's module hook,
+// which never settles on Bun 1.5.0, so a plugin that imports it hangs the plugin loader.
+ensureRuntimePluginSupport({ additional: { ...keymapRuntimeModules, "@opentui/keymap/solid": keymapSolid } })
+// kilocode_change end
 
 type PluginLoad = {
   options: ConfigPluginV1.Options | undefined

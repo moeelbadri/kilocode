@@ -15,6 +15,18 @@ const require = createRequire(import.meta.url) // kilocode_change
 
 process.chdir(dir)
 
+// kilocode_change start - node_modules linked from another checkout bundles workspace packages twice
+const root = fs.realpathSync(path.resolve(dir, "../.."))
+const borrowed = [".", ...fs.readdirSync(path.join(root, "packages")).map((name) => `packages/${name}`)]
+  .map((item) => path.join(root, item, "node_modules"))
+  .filter((item) => fs.existsSync(item) && !fs.realpathSync(item).startsWith(root + path.sep))
+if (borrowed.length > 0) {
+  throw new Error(
+    `These node_modules link outside ${root}. Remove the links and run "bun install" here:\n${borrowed.join("\n")}`,
+  )
+}
+// kilocode_change end
+
 const generated = await import("./generate.ts")
 
 import { Script } from "@opencode-ai/script"

@@ -680,6 +680,8 @@ beforeAll(() => {
   state.server = Bun.serve({
     port: 0,
     async fetch(req) {
+      // Loading a custom provider also asks it for /models; only model calls are queued. // kilocode_change
+      if (req.method === "GET") return new Response(null, { status: 404 }) // kilocode_change
       const next = state.queue.shift()
       if (!next) {
         return new Response("unexpected request", { status: 500 })

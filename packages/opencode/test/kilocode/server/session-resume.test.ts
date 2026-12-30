@@ -51,6 +51,8 @@ it.live(
         port: 0,
         hostname: "127.0.0.1",
         async fetch(request) {
+          // Loading a custom provider also asks it for /models; only completions count as calls.
+          if (request.method === "GET") return new Response(null, { status: 404 })
           calls.push(await request.json())
           await gate.promise
           const events = [

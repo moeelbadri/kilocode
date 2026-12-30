@@ -2652,6 +2652,7 @@ export type Config = {
   disabled_providers?: Array<string>
   enabled_providers?: Array<string>
   remote_control?: boolean
+  remote_control_attach_all?: boolean
   auto_collapse_reasoning?: boolean
   reasoning_display?: "expanded" | "preview" | "headline"
   shared_agent_board?: boolean

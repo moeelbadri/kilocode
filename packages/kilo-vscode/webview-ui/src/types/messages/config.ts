@@ -176,6 +176,7 @@ export interface Config {
   snapshot?: boolean
   retention?: RetentionConfig
   remote_control?: boolean
+  remote_control_attach_all?: boolean
   terminal_command_display?: TerminalCommandDisplay
   code_edit_display?: CodeEditDisplay
   mcp_tool_display?: McpToolDisplay

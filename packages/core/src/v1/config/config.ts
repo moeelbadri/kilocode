@@ -121,6 +121,10 @@ export const Info = Schema.Struct({
   remote_control: Schema.optional(Schema.Boolean).annotate({
     description: "Enable remote control of sessions via Kilo Cloud. Equivalent to running /remote on startup.",
   }),
+  remote_control_attach_all: Schema.optional(Schema.Boolean).annotate({
+    description:
+      "When remote control is enabled, attach all sessions managed by this Kilo process instead of only open or newly created sessions.",
+  }),
   auto_collapse_reasoning: Schema.optional(Schema.Boolean).annotate({
     description:
       "@deprecated Use 'reasoning_display' field instead. Automatically collapse reasoning blocks after the agent finishes writing them",

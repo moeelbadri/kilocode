@@ -571,6 +571,13 @@ export namespace KiloSessions {
   // detachLocalSession so an announce that has not yet attached can skip.
   type LocalAnnounce = { promise: Promise<void>; deleted: boolean }
   const localAnnounceInflight = new Map<string, LocalAnnounce>()
+  // Sessions that were opened before the relay became ready, or whose attach
+  // heartbeat failed transiently. They are retried when the relay connects.
+  const localAnnouncePending = new Set<string>()
+  // One callback per active instance lets enableRemote() replay the current
+  // instance's sessions after startup and after a relay reconnect.
+  const autoAttachCallbacks = new Map<string, () => Promise<void>>()
+  let autoAttachReplay: Promise<void> | undefined
 
   async function announceLocalSession(id: string) {
     const existing = localAnnounceInflight.get(id)
@@ -587,21 +594,35 @@ export namespace KiloSessions {
   async function doAnnounceLocalSession(id: string, entry: LocalAnnounce) {
     try {
       // Do not announce when remote is disabled. A first turn that races
-      // bootstrap auto-enable waits for the in-flight enable so the session
-      // still lands in the live list.
+      // bootstrap auto-enable is retained and replayed when the relay is ready.
       if (!remote && !enabling) return
       const inflight = enabling
       if (inflight) {
         await inflight.catch(() => undefined)
-        if (!remote) return
+        if (!remote) {
+          localAnnouncePending.add(id)
+          return
+        }
       }
       // A delete that fired while we awaited the enable must cancel this
       // announce so the dead session never lands in the live list.
       const host = remote
-      if (!host || entry.deleted || attachedState.has(id)) return
+      if (!host || entry.deleted) {
+        if (!entry.deleted) localAnnouncePending.add(id)
+        return
+      }
       await host.register(id)
-      if (!entry.deleted && remote === host) await attachedState.announce(id, { confirmOwnership: true })
+      if (!entry.deleted && remote === host) {
+        // `setPresence()` may already have put the id in the attached set, but
+        // that update is fire-and-forget. Always use the ownership fence here so
+        // Web cannot observe a visible-only session as remotely controllable.
+        await attachedState.announce(id, { confirmOwnership: true })
+        localAnnouncePending.delete(id)
+      } else if (!entry.deleted) {
+        localAnnouncePending.add(id)
+      }
     } catch (error) {
+      if (!entry.deleted) localAnnouncePending.add(id)
       log.warn("local session announce failed", { sessionID: id, error: String(error) })
     } finally {
       if (localAnnounceInflight.get(id) === entry) localAnnounceInflight.delete(id)
@@ -614,6 +635,7 @@ export namespace KiloSessions {
   // SessionStatus, because the session row is already gone on delete.
   async function detachLocalSession(id: string) {
     try {
+      localAnnouncePending.delete(id)
       // Converge with an in-flight announce: mark it deleted so it skips the
       // attach, then wait for it to settle. If it already attached (the delete
       // raced the attach heartbeat), the ownership check below still sees it
@@ -630,6 +652,24 @@ export namespace KiloSessions {
       await forgetAttached(id)
     } catch (error) {
       log.warn("local session detach failed", { sessionID: id, error: String(error) })
+    }
+  }
+
+  async function replayAutoAttach() {
+    if (autoAttachReplay) return autoAttachReplay
+    const run = (async () => {
+      // Register sessions one at a time. The personal roster persists each
+      // registration and can reject overlapping writes with account_busy.
+      for (const callback of autoAttachCallbacks.values()) {
+        await callback().catch((error) => log.warn("auto-attach sessions failed", { error: String(error) }))
+      }
+      for (const sessionID of [...localAnnouncePending]) await announceLocalSession(sessionID)
+    })()
+    autoAttachReplay = run
+    try {
+      await run
+    } finally {
+      if (autoAttachReplay === run) autoAttachReplay = undefined
     }
   }
 
@@ -900,7 +940,13 @@ export namespace KiloSessions {
             tracked.add(sessionID)
             const derived = sample(sessionID)
             if (derived) statuses.record(sessionID, derived)
-            return create(sessionID).catch((error) => log.error("share init create failed", { sessionID, error }))
+            return create(sessionID)
+              .then(() => {
+                // With remote_control_attach_all enabled, a newly created local
+                // session must be attached even before its first turn opens.
+                if (autoAttachCallbacks.has(ctx.directory)) void announceLocalSession(sessionID)
+              })
+              .catch((error) => log.error("share init create failed", { sessionID, error }))
           })
           watch(Session.Event.Updated, async (evt) => {
             const sessionID = evt.properties.sessionID
@@ -1061,14 +1107,29 @@ export namespace KiloSessions {
             )
           }
 
-          const cfg = yield* config.getGlobal()
-          if (remoteEnabled || cfg.remote_control) {
+          const [cfg, globalCfg] = yield* Effect.all([config.get(), config.getGlobal()])
+          const autoAttachCallback =
+            cfg.remote_control_attach_all === true
+              ? async () => {
+                  await Instance.restore(ctx, async () => {
+                    for (const sessionID of tracked) await announceLocalSession(sessionID)
+                  })
+                }
+              : undefined
+          if (autoAttachCallback) autoAttachCallbacks.set(ctx.directory, autoAttachCallback)
+          if (autoAttachCallback && (remote || enabling)) {
+            void Promise.resolve(enabling)
+              .then(() => replayAutoAttach())
+              .catch((error) => log.warn("auto-attach sessions failed", { error: String(error) }))
+          }
+          if (remoteEnabled || globalCfg.remote_control) {
             yield* Effect.sync(
               () => void enableRemote().catch((err) => log.warn("remote not enabled", { error: String(err) })),
             )
           }
           yield* Effect.addFinalizer(() =>
             Effect.sync(() => {
+              if (autoAttachCallbacks.get(ctx.directory) === autoAttachCallback) autoAttachCallbacks.delete(ctx.directory)
               for (const sessionID of tracked) statuses.delete(sessionID)
               disableRemote("shutdown")
             }),
@@ -1145,6 +1206,9 @@ export namespace KiloSessions {
     if (remote || enabling) {
       if ((authorizeRoster ? "personal" : undefined) !== remoteTenant)
         throw new RemoteAccessError("reconnect_required", "Turn remote off before changing the selected roster.")
+      void Promise.resolve(enabling)
+        .then(() => replayAutoAttach())
+        .catch((error) => log.warn("auto-attach sessions failed", { error: String(error) }))
       return enabling
     }
     remoteTenant = authorizeRoster ? "personal" : undefined
@@ -1526,6 +1590,11 @@ export namespace KiloSessions {
           .catch((error) => log.warn("restored remote sessions heartbeat failed", { error: String(error) }))
       }
       if (lastPresenceIds.length > 0) attachedState.setPresence(lastPresenceIds)
+      // Replay both open-session announcements and the opt-in attach-all
+      // callbacks after every remote enable. This covers a session that opened
+      // before the relay was ready and a viewer snapshot that did not change
+      // across a disable/enable cycle.
+      await replayAutoAttach()
       log.info("remote connection enabled", { connected: conn.connected })
       Telemetry.trackRemoteConnectionOpened()
       void Bus.publish(Instance.current, Event.RemoteStatusChanged, { enabled: true, connected: conn.connected })

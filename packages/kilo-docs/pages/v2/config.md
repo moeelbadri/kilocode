@@ -155,6 +155,7 @@ Kilo adds these top-level keys to `kilo.json(c)`:
 | `sandbox` | `{ enabled, network: "allow"\|"deny", writable_paths, allowed_hosts }`. Only global config can set `writable_paths` and `allowed_hosts`; `KILO_CONFIG_CONTENT` is treated as local config and strips those fields. Project and inline configs can only enable the sandbox or tighten `network` to `"deny"`. See [Sandboxing](/docs/getting-started/settings/sandboxing). |
 | `retention` | Opt-in cleanup of old local sessions. Set `retention.enabled` to `true` in the global config; `retention.maxAgeDays` defaults to `30`. A recent or active session protects its session tree. |
 | `remote_control` | Allows Kilo Cloud to drive local sessions (also `/remote` or `kilo remote`). |
+| `remote_control_attach_all` | When remote control is enabled, attaches every session managed by the running Kilo process. It can be set globally or in project config. |
 | `privacy_mode` | Blurs account email, balance, and team in the TUI. Any `true` in any config enables it. |
 | `hide_prompt_training_models` | Hides Gateway models that may train on prompts and denies provider data collection. |
 | `shared_agent_board` | Default on. Exposes `board_read` and `board_post` when a session and its subagents are actively coordinating. |

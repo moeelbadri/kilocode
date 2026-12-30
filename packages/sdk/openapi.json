@@ -41374,6 +41374,9 @@
           "remote_control": {
             "type": "boolean"
           },
+          "remote_control_attach_all": {
+            "type": "boolean"
+          },
           "auto_collapse_reasoning": {
             "type": "boolean"
           },

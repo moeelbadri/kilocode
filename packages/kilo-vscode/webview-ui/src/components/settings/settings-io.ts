@@ -27,6 +27,7 @@ export const KNOWN_KEYS: ReadonlyArray<string> = [
   "snapshot",
   "retention",
   "remote_control",
+  "remote_control_attach_all",
   "share",
   "username",
   "watcher",

@@ -12,6 +12,22 @@ All new feature pull requests must target the `v2` branch. Bug fixes for the cur
 
 <p align="center">The open source coding agent for building with AI in VS Code, JetBrains, or the CLI.</p>
 
+### Install the CLI
+
+Install the GitHub fork with Bun (the launcher downloads the latest release binary on first run):
+
+```bash
+bun add -g github:moeelbadri/kilocode#main
+```
+
+Or install the published CLI package with npm:
+
+```bash
+npm install -g @kilocode/cli
+```
+
+Then start it with `kilo`.
+
 <p align="center">
   <a href="https://marketplace.visualstudio.com/items?itemName=kilocode.Kilo-Code"><img src="https://raster.shields.io/badge/VS_Code_Marketplace-007ACC?style=flat&logo=visualstudiocode&logoColor=white" alt="VS Code Marketplace" height="20"></a>
   <a href="https://www.npmjs.com/package/@kilocode/cli"><img alt="npm" src="https://raster.shields.io/npm/v/@kilocode/cli?style=flat" height="20" /></a>

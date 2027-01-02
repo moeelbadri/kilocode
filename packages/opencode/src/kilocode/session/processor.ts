@@ -474,6 +474,16 @@ export namespace KiloSessionProcessor {
     return new MessageV2.APIError({ message, isRetryable: false }).toObject()
   }
 
+  /**
+   * A server reset is safe to retry after partial text or reasoning because
+   * that output can be discarded before the next attempt. A tool call may
+   * have already produced side effects, so it keeps the retry blocked.
+   */
+  export function resetRetry(error: ReturnType<typeof MessageV2.fromError>, attempt: Attempt) {
+    if (attempt.tool) return false
+    return SessionNetwork.serverReset(error)
+  }
+
   export function recover(input: {
     run: () => Effect.Effect<void, unknown>
     replayable: () => boolean

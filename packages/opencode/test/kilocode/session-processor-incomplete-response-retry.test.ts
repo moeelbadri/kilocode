@@ -126,6 +126,10 @@ function retryable429() {
   })
 }
 
+function connectionReset() {
+  return { code: "ECONNRESET", syscall: "read", message: "read ECONNRESET connection reset by peer" }
+}
+
 const reference = Layer.mock(Reference.Service, {
   list: () => Effect.succeed([]),
 })
@@ -646,6 +650,75 @@ describe("session processor incomplete response retry", () => {
           ])
           expect(new Set(reasoning.map((part) => part.id)).size).toBe(3)
           for (const part of reasoning) expect(part.time.end ?? 0).toBeGreaterThanOrEqual(part.time.start)
+        }),
+      { git: true },
+    ),
+  )
+
+  it.effect("retries a midstream connection reset after partial text", () =>
+    provideTmpdirProject(
+      (dir) =>
+        Effect.gen(function* () {
+          process.env.KILO_SESSION_RETRY_LIMIT = "1"
+          const ctx = yield* setup(dir)
+          yield* ctx.test.push(
+            Stream.make(
+              LLMEvent.stepStart({ index: 0 }),
+              LLMEvent.textStart({ id: "partial" }),
+              LLMEvent.textDelta({ id: "partial", text: "Partial" }),
+            ).pipe(Stream.concat(Stream.fail(connectionReset()))),
+          )
+          yield* ctx.test.reply(...success())
+          const delay = spyOn(SessionRetry, "delay").mockReturnValue(0)
+
+          try {
+            expect(yield* ctx.handle.process(ctx.input)).toBe("continue")
+          } finally {
+            delay.mockRestore()
+            delete process.env.KILO_SESSION_RETRY_LIMIT
+          }
+
+          expect(yield* ctx.test.calls).toBe(2)
+          expect(ctx.handle.message.finish).toBe("stop")
+          const parts = yield* MessageV2.parts(ctx.msg.id)
+          expect(parts.map((part) => part.type)).toEqual(["step-start", "text", "step-finish"])
+          expect(parts.find((part) => part.type === "text")?.text).toBe("Recovered")
+        }),
+      { git: true },
+    ),
+  )
+
+  it.effect("does not retry a connection reset after a tool call", () =>
+    provideTmpdirProject(
+      (dir) =>
+        Effect.gen(function* () {
+          process.env.KILO_SESSION_RETRY_LIMIT = "1"
+          const ctx = yield* setup(dir)
+          yield* ctx.test.push(
+            Stream.make(
+              LLMEvent.stepStart({ index: 0 }),
+              LLMEvent.toolCall({ id: "call", name: "web_search", input: { query: "Kilo" }, providerExecuted: true }),
+              LLMEvent.toolResult({
+                id: "call",
+                name: "web_search",
+                result: { type: "json", value: { output: "result" } },
+                providerExecuted: true,
+              }),
+            ).pipe(Stream.concat(Stream.fail(connectionReset()))),
+          )
+          yield* ctx.test.reply(...empty())
+          const delay = spyOn(SessionRetry, "delay").mockReturnValue(0)
+
+          try {
+            expect(yield* ctx.handle.process(ctx.input)).toBe("stop")
+          } finally {
+            delay.mockRestore()
+            delete process.env.KILO_SESSION_RETRY_LIMIT
+          }
+
+          expect(yield* ctx.test.calls).toBe(1)
+          expect(ctx.handle.message.error).toBeDefined()
+          expect((yield* MessageV2.parts(ctx.msg.id)).some((part) => part.type === "tool")).toBe(true)
         }),
       { git: true },
     ),

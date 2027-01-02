@@ -172,7 +172,10 @@ const layer = Layer.effect(
       const retryParse = (e: unknown) => {
         const error = parse(e)
         if (e instanceof KiloSessionProcessor.IncompleteResponseError) return KiloSessionProcessor.blockRetry(error)
-        if (attempt.text || attempt.reasoning || attempt.tool) return KiloSessionProcessor.blockRetry(error)
+        if (attempt.text || attempt.reasoning || attempt.tool) {
+          if (KiloSessionProcessor.resetRetry(error, attempt)) return error
+          return KiloSessionProcessor.blockRetry(error)
+        }
         return error
       }
       // kilocode_change end
@@ -1009,8 +1012,41 @@ const layer = Layer.effect(
             })
           }
 
+          // kilocode_change start - discard a failed attempt's partial parts before a reset retry
+          const retryBase = new Set<string>()
+          const discard = Effect.fn("SessionProcessor.discardIncomplete")(function* (baseline: Set<string>) {
+            yield* Effect.forEach(
+              Object.values(ctx.toolcalls),
+              (call) => Deferred.succeed(call.done, undefined).pipe(Effect.ignore),
+              { concurrency: "unbounded" },
+            )
+            const parts = yield* MessageV2.parts(ctx.assistantMessage.id).pipe(
+              Effect.provideService(Database.Service, database),
+            )
+            yield* Effect.forEach(
+              parts.filter((part) => !baseline.has(part.id)),
+              (part) =>
+                session.removePart({ sessionID: ctx.sessionID, messageID: ctx.assistantMessage.id, partID: part.id }),
+              { concurrency: 1 },
+            )
+            ctx.currentText = undefined
+            ctx.reasoningMap = {}
+            ctx.toolcalls = {}
+            ctx.toolmeta = {}
+            ctx.assistantMessage.finish = undefined
+          })
+          // kilocode_change end
+
           const request = () =>
             Effect.gen(function* () {
+              // kilocode_change start - track parts and output per attempt so a reset retry starts clean
+              retryBase.clear()
+              for (const part of yield* MessageV2.parts(ctx.assistantMessage.id).pipe(
+                Effect.provideService(Database.Service, database),
+              ))
+                retryBase.add(part.id)
+              attempt = KiloSessionProcessor.attempt()
+              // kilocode_change end
               ctx.currentText = undefined
               ctx.reasoningMap = {}
               yield* session.observeUsageScope(ctx.sessionID) // kilocode_change
@@ -1067,33 +1103,16 @@ const layer = Layer.effect(
                   }),
                   set: (info) => {
                     if (info.attempt > 0) retries.provider += 1
-                    return setRetry(info)
+                    // kilocode_change start - remove partial text/reasoning from a failed reset attempt before retrying
+                    return Effect.gen(function* () {
+                      if (attempt.text || attempt.reasoning) yield* discard(retryBase)
+                      yield* setRetry(info)
+                    })
+                    // kilocode_change end
                   },
                 }),
               ),
             )
-
-          const discard = Effect.fn("SessionProcessor.discardIncomplete")(function* (baseline: Set<string>) {
-            yield* Effect.forEach(
-              Object.values(ctx.toolcalls),
-              (call) => Deferred.succeed(call.done, undefined).pipe(Effect.ignore),
-              { concurrency: "unbounded" },
-            )
-            const parts = yield* MessageV2.parts(ctx.assistantMessage.id).pipe(
-              Effect.provideService(Database.Service, database),
-            )
-            yield* Effect.forEach(
-              parts.filter((part) => !baseline.has(part.id)),
-              (part) =>
-                session.removePart({ sessionID: ctx.sessionID, messageID: ctx.assistantMessage.id, partID: part.id }),
-              { concurrency: 1 },
-            )
-            ctx.currentText = undefined
-            ctx.reasoningMap = {}
-            ctx.toolcalls = {}
-            ctx.toolmeta = {}
-            ctx.assistantMessage.finish = undefined
-          })
 
           const recover = () => {
             const baseline = new Set<string>()
